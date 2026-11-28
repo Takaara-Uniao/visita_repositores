@@ -117,6 +117,7 @@ function montarFiltroPessoas() {
 
 // ---------- eventos ----------
 function ligarEventos() {
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-olho]'); if (!b) return; const i = b.parentNode.querySelector('input'), v = i.type === 'password'; i.type = v ? 'text' : 'password'; b.querySelector('.risco').style.display = v ? 'block' : 'none'; });
   $('#login-form').addEventListener('submit', entrar);
   $('#h-sair').addEventListener('click', () => sb.auth.signOut());
   $('#h-senha').addEventListener('click', () => { $('#senha-form').reset(); $('#s-msg').innerHTML = ''; $('#dlg-senha').classList.remove('hide'); });

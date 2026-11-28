@@ -8,6 +8,7 @@
 <title>Visitas e Despesas</title>
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="style.css">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
 </head>
 <body>
 
@@ -17,17 +18,17 @@
 
 <!-- Login -->
 <main id="login" class="login hide">
-  <div class="card">
-    <h2>Visitas e Despesas</h2>
-    <form id="login-form">
-      <label for="l-email">E-mail</label>
-      <input id="l-email" type="email" autocomplete="username" required>
-      <label for="l-senha">Senha</label>
-      <input id="l-senha" type="password" autocomplete="current-password" required>
-      <button class="btn" id="l-btn" type="submit">Entrar</button>
-      <div id="l-msg"></div>
-    </form>
-  </div>
+  <form class="lcard" id="login-form">
+    <img src="logo-takaara.svg" alt="Takaara Hortifruti">
+    <div class="fin">ESCALA DE VISITAS</div>
+    <h1>Acesso restrito</h1>
+    <label for="l-email">Usuário</label>
+    <div class="campo"><input id="l-email" type="email" placeholder="Digite o usuário (e-mail)" autocomplete="username" required></div>
+    <label for="l-senha">Senha</label>
+    <div class="campo"><input id="l-senha" type="password" placeholder="Digite a senha" autocomplete="current-password" required><button type="button" class="olho" aria-label="Mostrar senha" data-olho><svg width="22" height="20" viewBox="0 0 24 24" fill="none" stroke="#5b6675" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/><line class="risco" x1="3" y1="3" x2="21" y2="21" style="display:none"/></svg></button></div>
+    <div id="l-msg" class="erro"></div>
+    <button class="btn" id="l-btn" type="submit">Entrar</button>
+  </form>
 </main>
 
 <!-- App -->
@@ -193,9 +194,9 @@
   <form id="senha-form" class="card dlg">
     <h2>Trocar minha senha</h2>
     <label for="s-nova">Nova senha (mínimo 8 caracteres)</label>
-    <input id="s-nova" type="password" autocomplete="new-password" minlength="8" required>
+    <div class="campo"><input id="s-nova" type="password" autocomplete="new-password" minlength="8" required><button type="button" class="olho" aria-label="Mostrar senha" data-olho><svg width="22" height="20" viewBox="0 0 24 24" fill="none" stroke="#5b6675" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/><line class="risco" x1="3" y1="3" x2="21" y2="21" style="display:none"/></svg></button></div>
     <label for="s-conf">Repita a nova senha</label>
-    <input id="s-conf" type="password" autocomplete="new-password" minlength="8" required>
+    <div class="campo"><input id="s-conf" type="password" autocomplete="new-password" minlength="8" required><button type="button" class="olho" aria-label="Mostrar senha" data-olho><svg width="22" height="20" viewBox="0 0 24 24" fill="none" stroke="#5b6675" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/><line class="risco" x1="3" y1="3" x2="21" y2="21" style="display:none"/></svg></button></div>
     <div id="s-msg"></div>
     <button class="btn" id="s-ok" type="submit">Salvar senha</button>
     <button class="btn sec" id="s-cancelar" type="button">Cancelar</button>
