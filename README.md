@@ -14,4 +14,4 @@ App no GitHub Pages + Supabase. Perfis: **admin** (David), **supervisor** (Eliez
 2. Authentication → Users → criar seu usuário (Auto Confirm) e rodar:
    `update public.profiles set role='admin', nome='David' where id=(select id from auth.users where email='SEU_EMAIL');`
 3. No GitHub, enviar `index.html`, `app.js`, `style.css`, `README.md` e a pasta `supabase/` para a raiz. **Não sobrescreva o seu `config.js`.**
-4. Novos usuários: criar em Authentication → Users; ajustar nome/perfil na aba Cadastros.
+4. Novos usuários: aba Cadastros → Colaboradores → "Novo usuário" (rodar antes `supabase/migracao_etapa3_usuarios.sql`). Lá também dá para trocar a senha de qualquer um e excluir quem ainda não tem lançamentos.

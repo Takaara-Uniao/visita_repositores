@@ -203,6 +203,17 @@
   </form>
 </div>
 
+<div id="dlg-usr-senha" class="overlay hide">
+  <form id="usr-senha-form" class="card dlg">
+    <h2>Nova senha de <span id="us-nome"></span></h2>
+    <label for="us-nova">Nova senha (mínimo 8 caracteres)</label>
+    <div class="campo"><input id="us-nova" type="password" autocomplete="new-password" minlength="8" required><button type="button" class="olho" aria-label="Mostrar senha" data-olho><svg width="22" height="20" viewBox="0 0 24 24" fill="none" stroke="#5b6675" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/><line class="risco" x1="3" y1="3" x2="21" y2="21" style="display:none"/></svg></button></div>
+    <div id="us-msg"></div>
+    <button class="btn" id="us-ok" type="submit">Salvar senha</button>
+    <button class="btn sec" id="us-cancelar" type="button">Cancelar</button>
+  </form>
+</div>
+
 <!-- Fotos -->
 <div id="lightbox" class="overlay hide">
   <div class="lb">

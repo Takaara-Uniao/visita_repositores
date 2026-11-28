@@ -18,6 +18,7 @@ const porCodigo = (a, b) => (num(a.codigo.replace(/\D/g, '')) - num(b.codigo.rep
 
 const TIPOS_MANUT = ['Troca de óleo', 'Pneus', 'Freios', 'Revisão', 'Elétrica', 'Suspensão', 'Funilaria', 'Outro'];
 const TIPOS_MOTIVO = ['Corretivo', 'Preventivo', 'RH', 'Desenvolvimento', 'Estratégico', 'Qualidade'];
+const OLHO = '<button type="button" class="olho" aria-label="Mostrar senha" data-olho><svg width="22" height="20" viewBox="0 0 24 24" fill="none" stroke="#5b6675" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/><line class="risco" x1="3" y1="3" x2="21" y2="21" style="display:none"/></svg></button>';
 const PERFIS = { admin: 'Administrador', supervisor: 'Supervisor', colaborador: 'Colaborador' };
 const MAX_KM_DIA = 1000;   // o banco recusa acima disto (maior diária da base: 631 km)
 const AVISO_VALOR = 2000;  // acima disto o app pede para conferir
@@ -30,7 +31,7 @@ const FOTOS = [['saida', '#f-foto-saida', '#st-foto-saida', 'foto_km_saida'], ['
 let sb, user = null, perfil = null;
 let linhas = [], pessoas = [], motivos = [], veiculos = [], manuts = [], status = [];
 let editandoId = null, editFotos = { saida: null, chegada: null, nota: null }, ultimoKm = null, avisosVistos = '';
-let mEditId = null, mFotoAtual = null, cadAba = 'colab';
+let usrSenhaId = null, mEditId = null, mFotoAtual = null, cadAba = 'colab';
 const isStaff = () => !!perfil && (perfil.role === 'admin' || perfil.role === 'supervisor');
 const isAdmin = () => !!perfil && perfil.role === 'admin';
 const veicInfo = (nome) => veiculos.find((v) => v.nome === nome);
@@ -147,6 +148,18 @@ function ligarEventos() {
   for (const c of ['#m-lista', '#t-tabela', '#mt-lista']) $(c).addEventListener('click', aoClicarLista);
   $('#cad-nav').addEventListener('click', (e) => { const b = e.target.closest('[data-cad]'); if (b) { cadAba = b.dataset.cad; $('#cad-msg').innerHTML = ''; renderCad(); } });
   $('#cad-corpo').addEventListener('click', aoClicarCad);
+  $('#us-cancelar').addEventListener('click', () => $('#dlg-usr-senha').classList.add('hide'));
+  $('#usr-senha-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const nova = $('#us-nova').value;
+    if (nova.length < 8) { msg($('#us-msg'), 'erro', 'A senha precisa ter pelo menos 8 caracteres.'); return; }
+    $('#us-ok').disabled = true;
+    const { error } = await sb.rpc('admin_trocar_senha', { p_id: usrSenhaId, p_senha: nova });
+    $('#us-ok').disabled = false;
+    if (error) { msg($('#us-msg'), 'erro', 'Não foi possível trocar: ' + error.message); return; }
+    msg($('#us-msg'), 'ok', 'Senha alterada. Informe a nova senha ao usuário.');
+    setTimeout(() => $('#dlg-usr-senha').classList.add('hide'), 1500);
+  });
 }
 
 function abrirAba(nome) {
@@ -525,12 +538,18 @@ function renderCad() {
   document.querySelectorAll('#cad-nav button').forEach((b) => b.classList.toggle('on', b.dataset.cad === cadAba));
   const c = $('#cad-corpo');
   if (cadAba === 'colab') {
-    c.innerHTML = `<div class="nota">Para <b>criar um novo usuário</b>: Supabase → Authentication → Users → Add user (e-mail e senha, "Auto Confirm User"). Ele aparece aqui sozinho como Colaborador, e você ajusta nome e perfil.</div>
-      <div class="scroll"><table><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Ativo</th><th></th></tr>` +
+    c.innerHTML = `<div class="scroll"><table><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Ativo</th><th></th></tr>` +
       pessoas.map((p) => { const eu = p.id === user.id; return `<tr data-id="${p.id}"><td><input class="c-nome" value="${esc(p.nome)}"></td><td>${esc(p.email || '')}</td>
         <td><select class="c-role" ${eu ? 'disabled' : ''}>${Object.entries(PERFIS).map(([k, v]) => `<option value="${k}" ${p.role === k ? 'selected' : ''}>${v}</option>`).join('')}</select></td>
         <td><input type="checkbox" class="c-ativo" ${p.ativo ? 'checked' : ''} ${eu ? 'disabled' : ''}></td>
-        <td><button type="button" class="linkbtn" data-act="salvar-colab">Salvar</button></td></tr>`; }).join('') + '</table></div>';
+        <td class="nw"><button type="button" class="linkbtn" data-act="salvar-colab">Salvar</button> <button type="button" class="linkbtn" data-act="senha-colab">Senha</button>${eu ? '' : ' <button type="button" class="linkbtn" data-act="excluir-colab" style="color:#b3261e">Excluir</button>'}</td></tr>`; }).join('') + `</table></div>
+      <p class="hint">Para quem já tem lançamentos, não use Excluir: desmarque "Ativo" e salve (o histórico fica guardado).</p>
+      <h3>Novo usuário</h3>
+      <div class="addrow"><div><label for="nu-nome">Nome</label><input id="nu-nome"></div>
+        <div><label for="nu-email">E-mail (será o login)</label><input id="nu-email" type="email" autocomplete="off"></div>
+        <div><label for="nu-senha">Senha (mín. 8)</label><div class="campo"><input id="nu-senha" type="password" autocomplete="new-password">${OLHO}</div></div>
+        <div><label for="nu-role">Perfil</label><select id="nu-role">${Object.entries(PERFIS).map(([k, v]) => `<option value="${k}" ${k === 'colaborador' ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+        <button type="button" class="btn" data-act="add-colab">Criar usuário</button></div>`;
   } else if (cadAba === 'motivos') {
     c.innerHTML = `<div class="scroll"><table><tr><th>Código</th><th>Nome</th><th>Tipo</th><th>Ativo</th><th></th></tr>` +
       motivos.map((m) => `<tr data-id="${esc(m.codigo)}"><td><b>${esc(m.codigo)}</b></td><td><input class="c-nome" value="${esc(m.nome)}"></td>
@@ -570,6 +589,23 @@ async function aoClicarCad(e) {
     const upd = { nome };
     if (id !== user.id) { upd.role = tr.querySelector('.c-role').value; upd.ativo = tr.querySelector('.c-ativo').checked; }
     r = await sb.from('profiles').update(upd).eq('id', id).select();
+  } else if (act === 'add-colab') {
+    const nome = $('#nu-nome').value.trim(), email = $('#nu-email').value.trim(), senha = $('#nu-senha').value;
+    if (!nome || !email) { msg(saida, 'erro', 'Informe o nome e o e-mail.'); b.disabled = false; return; }
+    if (senha.length < 8) { msg(saida, 'erro', 'A senha precisa ter pelo menos 8 caracteres.'); b.disabled = false; return; }
+    r = await sb.rpc('admin_criar_usuario', { p_email: email, p_senha: senha, p_nome: nome, p_role: $('#nu-role').value });
+    if (!r.error) r.data = [1];
+    ok = 'Usuário criado. Ele já pode entrar com o e-mail e a senha informados.';
+  } else if (act === 'senha-colab') {
+    usrSenhaId = id; $('#us-nome').textContent = pessoas.find((p) => p.id === id)?.nome || '';
+    $('#usr-senha-form').reset(); $('#us-msg').innerHTML = ''; $('#dlg-usr-senha').classList.remove('hide');
+    b.disabled = false; return;
+  } else if (act === 'excluir-colab') {
+    const p = pessoas.find((x) => x.id === id);
+    if (!window.confirm(`Excluir o usuário ${p?.nome} (${p?.email})? Isso não pode ser desfeito.`)) { b.disabled = false; return; }
+    r = await sb.rpc('admin_excluir_usuario', { p_id: id });
+    if (!r.error) r.data = [1];
+    ok = 'Usuário excluído.';
   } else if (act === 'salvar-motivo') {
     const nome = tr.querySelector('.c-nome').value.trim();
     if (!nome) { msg(saida, 'erro', 'O nome não pode ficar vazio.'); b.disabled = false; return; }
