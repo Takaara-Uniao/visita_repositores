@@ -1,9 +1,10 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" translate="no">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#2e7d32">
+<meta name="google" content="notranslate">
 <title>Visitas e Despesas</title>
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="style.css">
@@ -12,7 +13,7 @@
 
 <!-- Configuração pendente -->
 <main id="setup" class="hide"><div class="card"><h2>Falta configurar</h2>
-<p>Abra o arquivo <b>config.js</b> e cole a <b>Project URL</b> e a <b>anon key</b> do Supabase.</p></div></main>
+<p>Abra o arquivo <b>config.js</b> e cole a <b>Project URL</b> e a chave <b>publishable</b> do Supabase.</p></div></main>
 
 <!-- Login -->
 <main id="login" class="login hide">
@@ -33,16 +34,21 @@
 <div id="app" class="hide">
   <header>
     <div><b id="h-nome"></b><small id="h-role"></small></div>
-    <button id="h-sair" type="button">Sair</button>
+    <div class="hbtns">
+      <button id="h-senha" type="button">Senha</button>
+      <button id="h-sair" type="button">Sair</button>
+    </div>
   </header>
-  <nav>
+  <nav id="nav">
     <button data-tab="lancar" class="on">Lançar</button>
-    <button data-tab="meus">Meus lançamentos</button>
+    <button data-tab="meus">Meus</button>
+    <button data-tab="manut">Manutenção</button>
     <button data-tab="todos" id="tab-todos" class="hide">Todos</button>
+    <button data-tab="cad" id="tab-cad" class="hide">Cadastros</button>
   </nav>
 
   <main>
-    <!-- LANÇAR -->
+    <!-- LANÇAR VISITA -->
     <section id="v-lancar">
       <form id="f" class="card" novalidate>
         <h2 id="f-titulo">Nova visita</h2>
@@ -68,6 +74,12 @@
             <div><label for="f-kmchegada">KM de chegada</label><input id="f-kmchegada" type="number" inputmode="numeric" min="0" max="999999"></div>
           </div>
           <div class="hint" id="km-hint"></div>
+          <label for="f-foto-saida">Foto do hodômetro — saída <span class="req">obrigatória com KM</span></label>
+          <input id="f-foto-saida" type="file" accept="image/*" capture="environment">
+          <div class="hint" id="st-foto-saida"></div>
+          <label for="f-foto-chegada">Foto do hodômetro — chegada <span class="req">obrigatória com KM</span></label>
+          <input id="f-foto-chegada" type="file" accept="image/*" capture="environment">
+          <div class="hint" id="st-foto-chegada"></div>
         </div>
         <div class="hint hide" id="terceiro-hint">Viagem em veículo de terceiro: não lance KM.</div>
 
@@ -87,6 +99,10 @@
           <div><label for="f-ac-outros">Outros</label><input id="f-ac-outros" class="v" type="number" inputmode="decimal" step="0.01" min="0"></div>
         </div>
 
+        <label for="f-foto-nota">Foto da nota / comprovante (opcional)</label>
+        <input id="f-foto-nota" type="file" accept="image/*">
+        <div class="hint" id="st-foto-nota"></div>
+
         <label for="f-obs">Observações</label>
         <textarea id="f-obs" rows="2"></textarea>
 
@@ -97,17 +113,48 @@
       </form>
     </section>
 
-    <!-- MEUS -->
+    <!-- MEUS LANÇAMENTOS -->
     <section id="v-meus" class="hide">
       <div class="kpis">
         <div class="kpi"><span>Visitas</span><b id="m-vis">0</b></div>
         <div class="kpi"><span>KM</span><b id="m-km">0</b></div>
         <div class="kpi"><span>Total</span><b id="m-tot">R$ 0,00</b></div>
       </div>
-      <div class="card"><h2>Meus lançamentos</h2><div id="m-lista"></div></div>
+      <div class="card"><h2>Minhas visitas</h2><div id="m-lista"></div></div>
     </section>
 
-    <!-- TODOS (supervisor) -->
+    <!-- MANUTENÇÃO -->
+    <section id="v-manut" class="hide">
+      <div class="card"><h2>Situação dos veículos</h2><div id="mt-status"></div></div>
+
+      <form id="mf" class="card" novalidate>
+        <h2 id="mf-titulo">Registrar manutenção</h2>
+        <div class="g2">
+          <div><label for="mf-veiculo">Veículo</label><select id="mf-veiculo"></select></div>
+          <div><label for="mf-data">Data</label><input id="mf-data" type="date"></div>
+          <div><label for="mf-tipo">Serviço</label><select id="mf-tipo"></select></div>
+          <div><label for="mf-km">KM do veículo</label><input id="mf-km" type="number" inputmode="numeric" min="0" max="999999"></div>
+        </div>
+        <label for="mf-desc">Descrição</label>
+        <input id="mf-desc" autocomplete="off" placeholder="O que foi feito">
+        <div class="g2">
+          <div><label for="mf-valor">Valor (R$)</label><input id="mf-valor" type="number" inputmode="decimal" step="0.01" min="0"></div>
+          <div><label for="mf-oficina">Oficina</label><input id="mf-oficina" autocomplete="off"></div>
+          <div><label for="mf-prox-km">Próxima em KM (opcional)</label><input id="mf-prox-km" type="number" inputmode="numeric" min="0" max="999999"></div>
+          <div><label for="mf-prox-data">Próxima em data (opcional)</label><input id="mf-prox-data" type="date"></div>
+        </div>
+        <label for="mf-foto">Foto da nota (opcional)</label>
+        <input id="mf-foto" type="file" accept="image/*">
+        <div class="hint" id="st-mf-foto"></div>
+        <div id="mf-msg"></div>
+        <button class="btn" id="mf-salvar" type="submit">Salvar manutenção</button>
+        <button class="btn sec hide" id="mf-cancelar" type="button">Cancelar edição</button>
+      </form>
+
+      <div class="card"><h2>Manutenções registradas</h2><div id="mt-lista"></div></div>
+    </section>
+
+    <!-- TODOS (supervisor e admin) -->
     <section id="v-todos" class="hide">
       <div class="card">
         <h2>Todos os lançamentos</h2>
@@ -127,7 +174,40 @@
       <div class="card"><h2>Por pessoa</h2><div class="scroll"><table id="t-resumo"></table></div></div>
       <div class="card"><h2>Lançamentos</h2><div class="scroll"><table id="t-tabela"></table></div></div>
     </section>
+
+    <!-- CADASTROS (admin) -->
+    <section id="v-cad" class="hide">
+      <div class="subnav" id="cad-nav">
+        <button data-cad="colab" class="on">Colaboradores</button>
+        <button data-cad="motivos">Motivos</button>
+        <button data-cad="veic">Veículos</button>
+      </div>
+      <div id="cad-msg"></div>
+      <div class="card"><div id="cad-corpo"></div></div>
+    </section>
   </main>
+</div>
+
+<!-- Trocar senha -->
+<div id="dlg-senha" class="overlay hide">
+  <form id="senha-form" class="card dlg">
+    <h2>Trocar minha senha</h2>
+    <label for="s-nova">Nova senha (mínimo 8 caracteres)</label>
+    <input id="s-nova" type="password" autocomplete="new-password" minlength="8" required>
+    <label for="s-conf">Repita a nova senha</label>
+    <input id="s-conf" type="password" autocomplete="new-password" minlength="8" required>
+    <div id="s-msg"></div>
+    <button class="btn" id="s-ok" type="submit">Salvar senha</button>
+    <button class="btn sec" id="s-cancelar" type="button">Cancelar</button>
+  </form>
+</div>
+
+<!-- Fotos -->
+<div id="lightbox" class="overlay hide">
+  <div class="lb">
+    <button id="lb-fechar" type="button" class="btn sec">Fechar</button>
+    <div id="lb-corpo"></div>
+  </div>
 </div>
 
 <script type="module" src="app.js"></script>
