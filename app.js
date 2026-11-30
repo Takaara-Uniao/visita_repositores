@@ -147,7 +147,7 @@ function ligarEventos() {
 
   ['#t-de', '#t-ate', '#t-pessoa', '#t-busca'].forEach((s) => $(s).addEventListener('input', renderTodos));
   $('#t-csv').addEventListener('click', baixarCsv);
-  ['#r-de', '#r-ate', '#r-pessoa', '#r-veic'].forEach((s) => $(s).addEventListener('input', renderRel));
+  ['#r-de', '#r-ate', '#r-pessoa', '#r-veic', '#r-cat', '#r-motivo'].forEach((s) => $(s).addEventListener('input', renderRel));
   document.querySelectorAll('[data-rp]').forEach((b) => b.addEventListener('click', () => periodoRel(b.dataset.rp)));
   $('#r-print').addEventListener('click', () => window.print());
 
@@ -660,50 +660,74 @@ function montarFiltrosRel() {
   $('#r-pessoa').innerHTML = '<option value="">Todos</option>' + pessoas.map((x) => `<option value="${x.id}">${esc(x.nome)}</option>`).join('');
   $('#r-veic').innerHTML = '<option value="">Todos</option>' + veiculos.map((x) => `<option>${esc(x.nome)}</option>`).join('');
   $('#r-pessoa').value = p; $('#r-veic').value = v;
+  const c = $('#r-cat').value, mo = $('#r-motivo').value;
+  $('#r-cat').innerHTML = '<option value="">Geral (todas as categorias)</option>' + Object.entries(CUSTOS).map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('') + '<option value="manut">Manutenção de veículo</option>';
+  $('#r-motivo').innerHTML = '<option value="">Todos</option>' + motivos.map((m) => `<option value="${esc(m.codigo)}">${esc(m.codigo)} — ${esc(m.nome)}</option>`).join('');
+  $('#r-cat').value = c; $('#r-motivo').value = mo;
   if (!$('#r-de').value) { const h = new Date(); $('#r-de').value = iso(new Date(h.getFullYear(), h.getMonth(), 1)); $('#r-ate').value = iso(h); }
 }
 function renderRel() {
-  const de = $('#r-de').value, ate = $('#r-ate').value, pes = $('#r-pessoa').value, vei = $('#r-veic').value;
-  const vs = linhas.filter((l) => (!de || l.data >= de) && (!ate || l.data <= ate) && (!pes || l.user_id === pes) && (!vei || l.veiculo === vei));
-  const ms = manuts.filter((m) => (!de || m.data >= de) && (!ate || m.data <= ate) && (!pes || m.user_id === pes) && (!vei || m.veiculo === vei));
+  const de = $('#r-de').value, ate = $('#r-ate').value, pes = $('#r-pessoa').value, vei = $('#r-veic').value, cat = $('#r-cat').value, mot = $('#r-motivo').value;
+  const isManut = cat === 'manut', isCusto = !!cat && !isManut;
+  const noPer = (x) => (!de || x.data >= de) && (!ate || x.data <= ate) && (!pes || x.user_id === pes) && (!vei || x.veiculo === vei);
+  let vs = linhas.filter((l) => noPer(l) && (!mot || l.motivo === mot));
+  let ms = manuts.filter(noPer);
   const T = (l) => Number(l.total), soma = (arr, f) => arr.reduce((s, x) => s + f(x), 0);
-  const totV = soma(vs, T), kmT = soma(vs, (l) => l.km), totM = soma(ms, (m) => Number(m.valor));
+  const totGeral = soma(vs, T);
+  if (isManut) vs = [];
+  if (isCusto) { vs = vs.filter((l) => Number(l[cat]) > 0); ms = []; }
+  if (mot) ms = [];
+  const V = (l) => (isCusto ? Number(l[cat]) : T(l));
+  const totV = soma(vs, V), kmT = soma(vs, (l) => l.km), totM = soma(ms, (m) => Number(m.valor));
   const row = (cells, cls = '') => `<tr class="${cls}">${cells.map((c, i) => `<td${i ? ' class="n"' : ''}>${c}</td>`).join('')}</tr>`;
   const head = (cols) => `<tr>${cols.map((c, i) => `<th${i ? ' class="n"' : ''}>${c}</th>`).join('')}</tr>`;
   const semDados = (n) => `<tr><td colspan="${n}" class="hint">Sem dados no filtro.</td></tr>`;
-  const filtroTxt = [de || ate ? `Período: ${fmtData(de) || 'início'} a ${fmtData(ate) || 'hoje'}` : 'Todo o período', isStaff() ? (pes ? 'Pessoa: ' + nomeDe(pes) : '') : 'Colaborador: ' + perfil.nome, vei ? 'Veículo: ' + vei : ''].filter(Boolean).join(' · ');
+  const catNome = isManut ? 'Manutenção de veículo' : isCusto ? CUSTOS[cat] : '';
+  const moNome = mot ? `${mot} ${motivos.find((m) => m.codigo === mot)?.nome || ''}` : '';
+  const filtroTxt = [de || ate ? `Período: ${fmtData(de) || 'início'} a ${fmtData(ate) || 'hoje'}` : 'Todo o período', isStaff() ? (pes ? 'Pessoa: ' + nomeDe(pes) : '') : 'Colaborador: ' + perfil.nome, vei ? 'Veículo: ' + vei : '', catNome ? 'Categoria: ' + catNome : 'Relatório geral', moNome ? 'Motivo: ' + moNome : ''].filter(Boolean).join(' · ');
   $('#r-titulo').textContent = filtroTxt + ' · emitido em ' + fmtData(hoje());
 
-  $('#r-kpis').innerHTML = [['Visitas', vs.length], ['KM rodados', milhar(kmT)], ['Custo das visitas', brl(totV)], ['Manutenção', brl(totM)], ['Custo por visita', brl(vs.length ? totV / vs.length : 0)], ['Custo por KM', kmT ? brl(totV / kmT) : '—']]
-    .map(([t, v]) => `<div class="kpi"><span>${t}</span><b>${v}</b></div>`).join('');
+  const card = (id) => $(id).closest('.card');
+  card('#r-graf').classList.toggle('hide', isManut);
+  card('#r-pessoas').classList.toggle('hide', isManut || !isStaff());
+  card('#r-motivos').classList.toggle('hide', isManut);
+  card('#r-custos').classList.toggle('hide', isManut || isCusto);
+  card('#r-manut').classList.toggle('hide', isCusto || !!mot);
 
-  // evolução: por dia (até 62 dias) ou por mês
+  const kp = isManut ? [['Serviços', ms.length], ['Total de manutenção', brl(totM)], ['Média por serviço', brl(ms.length ? totM / ms.length : 0)]]
+    : isCusto ? [['Lançamentos', vs.length], ['Total — ' + catNome, brl(totV)], ['Média por lançamento', brl(vs.length ? totV / vs.length : 0)], ['% do custo das visitas', totGeral ? Math.round((totV / totGeral) * 100) + '%' : '—'], ['KM dessas visitas', milhar(kmT)]]
+    : [['Visitas', vs.length], ['KM rodados', milhar(kmT)], ['Custo das visitas', brl(totV)], ['Manutenção', brl(totM)], ['Custo por visita', brl(vs.length ? totV / vs.length : 0)], ['Custo por KM', kmT ? brl(totV / kmT) : '—']];
+  $('#r-kpis').innerHTML = kp.map(([t, v]) => `<div class="kpi"><span>${t}</span><b>${v}</b></div>`).join('');
+
   const dias = de && ate ? Math.round((new Date(ate) - new Date(de)) / 864e5) + 1 : 999;
   const porDia = dias <= 62, grupos = new Map();
-  for (const l of vs) { const k = porDia ? l.data : l.data.slice(0, 7); grupos.set(k, (grupos.get(k) || 0) + T(l)); }
+  for (const l of vs) { const k = porDia ? l.data : l.data.slice(0, 7); grupos.set(k, (grupos.get(k) || 0) + V(l)); }
   const ks = [...grupos.keys()].sort(), mx = Math.max(1, ...grupos.values());
   $('#r-graf').innerHTML = ks.length ? ks.map((k) => `<div class="bar"><span class="bl">${porDia ? fmtData(k).slice(0, 5) : k.split('-').reverse().join('/')}</span><div class="bt"><i style="width:${Math.max(2, (grupos.get(k) / mx) * 100)}%"></i></div><span class="bv">${brl(grupos.get(k))}</span></div>`).join('') : '<p class="hint">Sem dados no filtro.</p>';
 
-  // por colaborador
   const gp = new Map();
-  for (const l of vs) { const a = gp.get(l.user_id) || { v: 0, km: 0, p: 0, ac: 0, t: 0 }; a.v++; a.km += l.km; a.ac += Number(l.ac_alim) + Number(l.ac_hosp) + Number(l.ac_outros); a.p += T(l) - (Number(l.ac_alim) + Number(l.ac_hosp) + Number(l.ac_outros)); a.t += T(l); gp.set(l.user_id, a); }
-  $('#r-pessoas').innerHTML = head(['Colaborador', 'Visitas', 'KM', 'Próprios', 'Acomp.', 'Total', 'R$/KM']) + ([...gp.entries()].sort((x, y) => y[1].t - x[1].t).map(([id, a]) => row([esc(nomeDe(id)), a.v, milhar(a.km), brl(a.p), brl(a.ac), brl(a.t), a.km ? brl(a.t / a.km) : '—'])).join('') || semDados(7));
+  for (const l of vs) { const a = gp.get(l.user_id) || { v: 0, km: 0, p: 0, ac: 0, t: 0 }; const ac = Number(l.ac_alim) + Number(l.ac_hosp) + Number(l.ac_outros); a.v++; a.km += l.km; a.ac += ac; a.p += T(l) - ac; a.t += V(l); gp.set(l.user_id, a); }
+  const ordP = [...gp.entries()].sort((x, y) => y[1].t - x[1].t);
+  $('#r-pessoas').innerHTML = isCusto
+    ? head(['Colaborador', 'Lançamentos', 'Total']) + (ordP.map(([id, a]) => row([esc(nomeDe(id)), a.v, brl(a.t)])).join('') || semDados(3))
+    : head(['Colaborador', 'Visitas', 'KM', 'Próprios', 'Acomp.', 'Total', 'R$/KM']) + (ordP.map(([id, a]) => row([esc(nomeDe(id)), a.v, milhar(a.km), brl(a.p), brl(a.ac), brl(a.t), a.km ? brl(a.t / a.km) : '—'])).join('') || semDados(7));
 
-  // por motivo
   const gm = new Map();
-  for (const l of vs) { const a = gm.get(l.motivo) || { v: 0, t: 0 }; a.v++; a.t += T(l); gm.set(l.motivo, a); }
-  $('#r-motivos').innerHTML = head(['Motivo', 'Visitas', '%', 'Total']) + ([...gm.entries()].sort((x, y) => y[1].v - x[1].v).map(([c, a]) => { const mo = motivos.find((m) => m.codigo === c); return row([`<b>${esc(c)}</b> ${esc(mo?.nome || '')}${mo ? ` <span class="hint">(${esc(mo.tipo)})</span>` : ''}`, a.v, Math.round((a.v / vs.length) * 100) + '%', brl(a.t)]); }).join('') || semDados(4));
+  for (const l of vs) { const a = gm.get(l.motivo) || { v: 0, t: 0 }; a.v++; a.t += V(l); gm.set(l.motivo, a); }
+  $('#r-motivos').innerHTML = head(['Motivo', isCusto ? 'Lançamentos' : 'Visitas', '%', 'Total']) + ([...gm.entries()].sort((x, y) => y[1].v - x[1].v).map(([c, a]) => { const mo = motivos.find((m) => m.codigo === c); return row([`<b>${esc(c)}</b> ${esc(mo?.nome || '')}${mo ? ` <span class="hint">(${esc(mo.tipo)})</span>` : ''}`, a.v, Math.round((a.v / vs.length) * 100) + '%', brl(a.t)]); }).join('') || semDados(4));
 
-  // por tipo de custo
   const tipos = Object.entries(CUSTOS).map(([k, nome]) => [nome, soma(vs, (l) => Number(l[k]))]).filter(([, v]) => v > 0).sort((x, y) => y[1] - x[1]);
   $('#r-custos').innerHTML = head(['Tipo de custo', '%', 'Total']) + (tipos.map(([n, v]) => row([esc(n), Math.round((v / (totV || 1)) * 100) + '%', brl(v)])).join('') + (tipos.length ? row(['<b>Total</b>', '', `<b>${brl(totV)}</b>`], 'tot') : semDados(3)));
 
-  // por veículo
   const gv = new Map();
-  for (const l of vs) { const k = l.veiculo || '—'; const a = gv.get(k) || { v: 0, km: 0, comb: 0, t: 0, m: 0 }; a.v++; a.km += l.km; a.comb += Number(l.comb); a.t += T(l); gv.set(k, a); }
-  for (const m of ms) { const a = gv.get(m.veiculo) || { v: 0, km: 0, comb: 0, t: 0, m: 0 }; a.m += Number(m.valor); gv.set(m.veiculo, a); }
-  $('#r-veic-tab').innerHTML = head(['Veículo', 'Visitas', 'KM', 'Combustível', 'Manutenção', 'Total visitas']) + ([...gv.entries()].sort((x, y) => y[1].km - x[1].km).map(([n, a]) => row([esc(n), a.v, milhar(a.km), brl(a.comb), brl(a.m), brl(a.t)])).join('') || semDados(6));
+  const novo = () => ({ v: 0, km: 0, comb: 0, t: 0, m: 0, nm: 0 });
+  for (const l of vs) { const k = l.veiculo || '—'; const a = gv.get(k) || novo(); a.v++; a.km += l.km; a.comb += Number(l.comb); a.t += V(l); gv.set(k, a); }
+  for (const m of ms) { const a = gv.get(m.veiculo) || novo(); a.m += Number(m.valor); a.nm++; gv.set(m.veiculo, a); }
+  $('#r-veic-tab').innerHTML = isManut
+    ? head(['Veículo', 'Serviços', 'Total manutenção']) + ([...gv.entries()].sort((x, y) => y[1].m - x[1].m).map(([n, a]) => row([esc(n), a.nm, brl(a.m)])).join('') || semDados(3))
+    : isCusto
+      ? head(['Veículo', 'Lançamentos', 'KM', 'Total']) + ([...gv.entries()].sort((x, y) => y[1].t - x[1].t).map(([n, a]) => row([esc(n), a.v, milhar(a.km), brl(a.t)])).join('') || semDados(4))
+      : head(['Veículo', 'Visitas', 'KM', 'Combustível', 'Manutenção', 'Total visitas']) + ([...gv.entries()].sort((x, y) => y[1].km - x[1].km).map(([n, a]) => row([esc(n), a.v, milhar(a.km), brl(a.comb), brl(a.m), brl(a.t)])).join('') || semDados(6));
 
-  // manutenção
   $('#r-manut').innerHTML = head(['Data', 'Veículo', 'Serviço', 'Oficina', 'Valor']) + (ms.map((m) => row([fmtData(m.data), esc(m.veiculo), esc(m.tipo), esc(m.oficina || ''), brl(m.valor)])).join('') + (ms.length ? row(['<b>Total</b>', '', '', '', `<b>${brl(totM)}</b>`], 'tot') : semDados(5)));
 }
