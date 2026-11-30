@@ -74,7 +74,8 @@ async function aplicarSessao(session) {
   $('#h-nome').textContent = perfil.nome;
   $('#h-role').textContent = PERFIS[perfil.role] || perfil.role;
   $('#tab-todos').classList.toggle('hide', !isStaff());
-  $('#tab-rel').classList.toggle('hide', !isStaff());
+  $('#r-pessoa').parentElement.classList.toggle('hide', !isStaff());
+  $('#r-pessoas').closest('.card').classList.toggle('hide', !isStaff());
   $('#tab-cad').classList.toggle('hide', !isAdmin());
   await carregar();
   novoFormulario();
@@ -655,7 +656,6 @@ function periodoRel(tipo) {
   $('#r-de').value = de; $('#r-ate').value = ate; renderRel();
 }
 function montarFiltrosRel() {
-  if (!isStaff()) return;
   const p = $('#r-pessoa').value, v = $('#r-veic').value;
   $('#r-pessoa').innerHTML = '<option value="">Todos</option>' + pessoas.map((x) => `<option value="${x.id}">${esc(x.nome)}</option>`).join('');
   $('#r-veic').innerHTML = '<option value="">Todos</option>' + veiculos.map((x) => `<option>${esc(x.nome)}</option>`).join('');
@@ -663,7 +663,6 @@ function montarFiltrosRel() {
   if (!$('#r-de').value) { const h = new Date(); $('#r-de').value = iso(new Date(h.getFullYear(), h.getMonth(), 1)); $('#r-ate').value = iso(h); }
 }
 function renderRel() {
-  if (!isStaff()) return;
   const de = $('#r-de').value, ate = $('#r-ate').value, pes = $('#r-pessoa').value, vei = $('#r-veic').value;
   const vs = linhas.filter((l) => (!de || l.data >= de) && (!ate || l.data <= ate) && (!pes || l.user_id === pes) && (!vei || l.veiculo === vei));
   const ms = manuts.filter((m) => (!de || m.data >= de) && (!ate || m.data <= ate) && (!pes || m.user_id === pes) && (!vei || m.veiculo === vei));
@@ -672,7 +671,7 @@ function renderRel() {
   const row = (cells, cls = '') => `<tr class="${cls}">${cells.map((c, i) => `<td${i ? ' class="n"' : ''}>${c}</td>`).join('')}</tr>`;
   const head = (cols) => `<tr>${cols.map((c, i) => `<th${i ? ' class="n"' : ''}>${c}</th>`).join('')}</tr>`;
   const semDados = (n) => `<tr><td colspan="${n}" class="hint">Sem dados no filtro.</td></tr>`;
-  const filtroTxt = [de || ate ? `Período: ${fmtData(de) || 'início'} a ${fmtData(ate) || 'hoje'}` : 'Todo o período', pes ? 'Pessoa: ' + nomeDe(pes) : '', vei ? 'Veículo: ' + vei : ''].filter(Boolean).join(' · ');
+  const filtroTxt = [de || ate ? `Período: ${fmtData(de) || 'início'} a ${fmtData(ate) || 'hoje'}` : 'Todo o período', isStaff() ? (pes ? 'Pessoa: ' + nomeDe(pes) : '') : 'Colaborador: ' + perfil.nome, vei ? 'Veículo: ' + vei : ''].filter(Boolean).join(' · ');
   $('#r-titulo').textContent = filtroTxt + ' · emitido em ' + fmtData(hoje());
 
   $('#r-kpis').innerHTML = [['Visitas', vs.length], ['KM rodados', milhar(kmT)], ['Custo das visitas', brl(totV)], ['Manutenção', brl(totM)], ['Custo por visita', brl(vs.length ? totV / vs.length : 0)], ['Custo por KM', kmT ? brl(totV / kmT) : '—']]
