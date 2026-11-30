@@ -45,6 +45,7 @@
     <button data-tab="meus">Meus</button>
     <button data-tab="manut">Manutenção</button>
     <button data-tab="todos" id="tab-todos" class="hide">Todos</button>
+    <button data-tab="rel" id="tab-rel" class="hide">Relatório</button>
     <button data-tab="cad" id="tab-cad" class="hide">Cadastros</button>
   </nav>
 
@@ -85,24 +86,21 @@
         <div class="hint hide" id="terceiro-hint">Viagem em veículo de terceiro: não lance KM.</div>
 
         <h3>Custos (seus)</h3>
+        <div class="hint">Cada custo preenchido precisa da foto do comprovante (o campo da foto aparece ao digitar o valor).</div>
         <div class="g3">
-          <div><label for="f-comb">Combustível</label><input id="f-comb" class="v" type="number" inputmode="decimal" step="0.01" min="0"></div>
-          <div><label for="f-ped">Pedágio</label><input id="f-ped" class="v" type="number" inputmode="decimal" step="0.01" min="0"></div>
-          <div><label for="f-alim">Alimentação</label><input id="f-alim" class="v" type="number" inputmode="decimal" step="0.01" min="0"></div>
-          <div><label for="f-hosp">Hospedagem</label><input id="f-hosp" class="v" type="number" inputmode="decimal" step="0.01" min="0"></div>
-          <div><label for="f-outros">Outros</label><input id="f-outros" class="v" type="number" inputmode="decimal" step="0.01" min="0"></div>
+          <div><label for="f-comb">Combustível</label><input id="f-comb" class="v" type="number" inputmode="decimal" step="0.01" min="0"><input id="ff-comb" class="ff hide" type="file" accept="image/*" capture="environment"><div class="hint" id="sf-comb"></div></div>
+          <div><label for="f-ped">Pedágio</label><input id="f-ped" class="v" type="number" inputmode="decimal" step="0.01" min="0"><input id="ff-ped" class="ff hide" type="file" accept="image/*" capture="environment"><div class="hint" id="sf-ped"></div></div>
+          <div><label for="f-alim">Alimentação</label><input id="f-alim" class="v" type="number" inputmode="decimal" step="0.01" min="0"><input id="ff-alim" class="ff hide" type="file" accept="image/*" capture="environment"><div class="hint" id="sf-alim"></div></div>
+          <div><label for="f-hosp">Hospedagem</label><input id="f-hosp" class="v" type="number" inputmode="decimal" step="0.01" min="0"><input id="ff-hosp" class="ff hide" type="file" accept="image/*" capture="environment"><div class="hint" id="sf-hosp"></div></div>
+          <div><label for="f-outros">Outros</label><input id="f-outros" class="v" type="number" inputmode="decimal" step="0.01" min="0"><input id="ff-outros" class="ff hide" type="file" accept="image/*" capture="environment"><div class="hint" id="sf-outros"></div></div>
         </div>
 
         <h3>Custos do acompanhante</h3>
         <div class="g3">
-          <div><label for="f-ac-alim">Alimentação</label><input id="f-ac-alim" class="v" type="number" inputmode="decimal" step="0.01" min="0"></div>
-          <div><label for="f-ac-hosp">Hospedagem</label><input id="f-ac-hosp" class="v" type="number" inputmode="decimal" step="0.01" min="0"></div>
-          <div><label for="f-ac-outros">Outros</label><input id="f-ac-outros" class="v" type="number" inputmode="decimal" step="0.01" min="0"></div>
+          <div><label for="f-ac-alim">Alimentação</label><input id="f-ac-alim" class="v" type="number" inputmode="decimal" step="0.01" min="0"><input id="ff-ac_alim" class="ff hide" type="file" accept="image/*" capture="environment"><div class="hint" id="sf-ac_alim"></div></div>
+          <div><label for="f-ac-hosp">Hospedagem</label><input id="f-ac-hosp" class="v" type="number" inputmode="decimal" step="0.01" min="0"><input id="ff-ac_hosp" class="ff hide" type="file" accept="image/*" capture="environment"><div class="hint" id="sf-ac_hosp"></div></div>
+          <div><label for="f-ac-outros">Outros</label><input id="f-ac-outros" class="v" type="number" inputmode="decimal" step="0.01" min="0"><input id="ff-ac_outros" class="ff hide" type="file" accept="image/*" capture="environment"><div class="hint" id="sf-ac_outros"></div></div>
         </div>
-
-        <label for="f-foto-nota">Foto da nota / comprovante (obrigatória se houver custo)</label>
-        <input id="f-foto-nota" type="file" accept="image/*">
-        <div class="hint" id="st-foto-nota"></div>
 
         <label for="f-obs">Observações</label>
         <textarea id="f-obs" rows="2"></textarea>
@@ -174,6 +172,34 @@
       </div>
       <div class="card"><h2>Por pessoa</h2><div class="scroll"><table id="t-resumo"></table></div></div>
       <div class="card"><h2>Lançamentos</h2><div class="scroll"><table id="t-tabela"></table></div></div>
+    </section>
+
+    <!-- RELATÓRIO (supervisor e admin) -->
+    <section id="v-rel" class="hide">
+      <div class="card noprint">
+        <h2>Relatório</h2>
+        <div class="g2">
+          <div><label for="r-de">De</label><input id="r-de" type="date"></div>
+          <div><label for="r-ate">Até</label><input id="r-ate" type="date"></div>
+          <div><label for="r-pessoa">Pessoa</label><select id="r-pessoa"></select></div>
+          <div><label for="r-veic">Veículo</label><select id="r-veic"></select></div>
+        </div>
+        <div class="subnav" style="margin:10px 0 0">
+          <button type="button" data-rp="mes">Este mês</button>
+          <button type="button" data-rp="ant">Mês passado</button>
+          <button type="button" data-rp="30">Últimos 30 dias</button>
+          <button type="button" data-rp="ano">Este ano</button>
+        </div>
+        <button class="btn sec" id="r-print" type="button">Imprimir / salvar PDF</button>
+      </div>
+      <div class="card printonly"><h2>Relatório de visitas e despesas</h2><div id="r-titulo" class="hint"></div></div>
+      <div class="kpis kpis6" id="r-kpis"></div>
+      <div class="card"><h2>Evolução</h2><div id="r-graf"></div></div>
+      <div class="card"><h2>Por colaborador</h2><div class="scroll"><table id="r-pessoas"></table></div></div>
+      <div class="card"><h2>Por motivo</h2><div class="scroll"><table id="r-motivos"></table></div></div>
+      <div class="card"><h2>Por tipo de custo</h2><div class="scroll"><table id="r-custos"></table></div></div>
+      <div class="card"><h2>Por veículo</h2><div class="scroll"><table id="r-veic-tab"></table></div></div>
+      <div class="card"><h2>Manutenção no período</h2><div class="scroll"><table id="r-manut"></table></div></div>
     </section>
 
     <!-- CADASTROS (admin) -->
