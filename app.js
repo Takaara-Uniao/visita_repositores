@@ -308,6 +308,7 @@ function checar(p) {
       if (!$('#f-foto-chegada').files[0] && !editFotos.chegada) erros.push('Tire a foto do hodômetro de chegada.');
     } else if (total > 0) avisos.push('Há custo lançado sem KM.');
   }
+  if (total > 0 && !$('#f-foto-nota').files[0] && !editFotos.nota) erros.push('Há custo lançado: tire a foto da nota / comprovante.');
   if (!p.acompanhante && (p.ac_alim || p.ac_hosp || p.ac_outros)) avisos.push('Há custo de acompanhante, mas o nome dele está vazio.');
   return { erros, avisos };
 }
