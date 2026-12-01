@@ -23,8 +23,8 @@ const PERFIS = { admin: 'Administrador', supervisor: 'Supervisor', colaborador: 
 const MAX_KM_DIA = 1000;   // o banco recusa acima disto (maior diária da base: 631 km)
 const AVISO_VALOR = 2000;  // acima disto o app pede para conferir
 const MAX_VALOR = 20000;   // acima disto o app e o banco recusam
-const CUSTOS = { comb: 'Combustível', ped: 'Pedágio', alim: 'Alimentação', hosp: 'Hospedagem', outros: 'Outros', ac_alim: 'Acomp. alimentação', ac_hosp: 'Acomp. hospedagem', ac_outros: 'Acomp. outros' };
-const ids = { comb: '#f-comb', ped: '#f-ped', alim: '#f-alim', hosp: '#f-hosp', outros: '#f-outros', ac_alim: '#f-ac-alim', ac_hosp: '#f-ac-hosp', ac_outros: '#f-ac-outros' };
+const CUSTOS = { comb: 'Combustível', ped: 'Pedágio', app: 'Carro de aplicativo', onibus: 'Ônibus', alim: 'Alimentação', hosp: 'Hospedagem', outros: 'Outros', ac_alim: 'Acomp. alimentação', ac_hosp: 'Acomp. hospedagem', ac_outros: 'Acomp. outros' };
+const ids = { comb: '#f-comb', ped: '#f-ped', app: '#f-app', onibus: '#f-onibus', alim: '#f-alim', hosp: '#f-hosp', outros: '#f-outros', ac_alim: '#f-ac-alim', ac_hosp: '#f-ac-hosp', ac_outros: '#f-ac-outros' };
 const FOTOS = [['saida', '#f-foto-saida', '#st-foto-saida', 'foto_km_saida'], ['chegada', '#f-foto-chegada', '#st-foto-chegada', 'foto_km_chegada']];
 
 // ---------- estado ----------
@@ -429,10 +429,10 @@ function renderTodos() {
     f.map((l) => `<tr><td>${fmtData(l.data)}</td><td>${esc(nomeDe(l.user_id))}</td><td>${esc(l.loja)}</td><td><span class="tag">${esc(l.motivo)}</span></td><td class="n">${l.km ? milhar(l.km) : '—'}</td><td class="n">${brl(Number(l.ac_alim) + Number(l.ac_hosp) + Number(l.ac_outros))}</td><td class="n">${brl(l.total)}</td><td>${fotosVisita(l).length ? `<button type="button" class="linkbtn" data-ft="v:${l.id}">Ver</button>` : '—'}</td></tr>`).join('');
 }
 function baixarCsv() {
-  const cab = ['Data', 'Pessoa', 'Cidade', 'Loja', 'Motivo', 'Acompanhante', 'Veiculo', 'KM saida', 'KM chegada', 'KM', 'Combustivel', 'Pedagio', 'Alimentacao', 'Hospedagem', 'Outros', 'Acomp alimentacao', 'Acomp hospedagem', 'Acomp outros', 'Total', 'Obs'];
+  const cab = ['Data', 'Pessoa', 'Cidade', 'Loja', 'Motivo', 'Acompanhante', 'Veiculo', 'KM saida', 'KM chegada', 'KM', 'Combustivel', 'Pedagio', 'Carro de aplicativo', 'Onibus', 'Alimentacao', 'Hospedagem', 'Outros', 'Acomp alimentacao', 'Acomp hospedagem', 'Acomp outros', 'Total', 'Obs'];
   const cel = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
   const dec = (n) => String(Number(n || 0).toFixed(2)).replace('.', ',');
-  const linhasCsv = filtrados().map((l) => [fmtData(l.data), nomeDe(l.user_id), l.cidade, l.loja, l.motivo, l.acompanhante, l.veiculo, l.km_saida, l.km_chegada, l.km, dec(l.comb), dec(l.ped), dec(l.alim), dec(l.hosp), dec(l.outros), dec(l.ac_alim), dec(l.ac_hosp), dec(l.ac_outros), dec(l.total), l.obs].map(cel).join(';'));
+  const linhasCsv = filtrados().map((l) => [fmtData(l.data), nomeDe(l.user_id), l.cidade, l.loja, l.motivo, l.acompanhante, l.veiculo, l.km_saida, l.km_chegada, l.km, dec(l.comb), dec(l.ped), dec(l.app), dec(l.onibus), dec(l.alim), dec(l.hosp), dec(l.outros), dec(l.ac_alim), dec(l.ac_hosp), dec(l.ac_outros), dec(l.total), l.obs].map(cel).join(';'));
   const blob = new Blob(['﻿' + [cab.map(cel).join(';'), ...linhasCsv].join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = `visitas_${hoje()}.csv`; a.click();
