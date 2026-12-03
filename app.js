@@ -30,7 +30,7 @@ const FOTOS = [['saida', '#f-foto-saida', '#st-foto-saida', 'foto_km_saida'], ['
 
 // ---------- estado ----------
 let sb, user = null, perfil = null;
-let linhas = [], pessoas = [], motivos = [], veiculos = [], manuts = [], status = [];
+let linhas = [], pessoas = [], motivos = [], veiculos = [], manuts = [], status = [], clientes = [];
 let editandoId = null, editFotos = { saida: null, chegada: null, nota: null, custo: {} }, ultimoKm = null, avisosVistos = '';
 let editandoAberta = false, usrSenhaId = null, mEditId = null, mFotoAtual = null, cadAba = 'colab';
 const isStaff = () => !!perfil && (perfil.role === 'admin' || perfil.role === 'supervisor');
@@ -85,22 +85,23 @@ async function aplicarSessao(session) {
 }
 
 async function carregar() {
-  const [v, m, ve, mt, st, pe] = await Promise.all([
+  const [v, m, ve, mt, st, pe, cl] = await Promise.all([
     sb.from('visitas').select('*').order('data', { ascending: false }).order('created_at', { ascending: false }).limit(2000),
     sb.from('motivos').select('*'),
     sb.from('veiculos').select('*').order('nome'),
     sb.from('manutencoes').select('*').order('data', { ascending: false }).order('created_at', { ascending: false }).limit(1000),
     sb.rpc('status_manutencao'),
     sb.from('profiles').select('id,nome,role,ativo,email').order('nome'),
+    sb.from('clientes').select('*').order('nome').limit(5000),
   ]);
-  const falha = [v, m, ve, mt, st, pe].find((r) => r.error);
+  const falha = [v, m, ve, mt, st, pe, cl].find((r) => r.error);
   if (falha) { alert('Erro ao carregar: ' + falha.error.message); return; }
   linhas = v.data || []; motivos = (m.data || []).sort(porCodigo); veiculos = ve.data || [];
-  manuts = mt.data || []; status = st.data || []; pessoas = pe.data || [];
+  manuts = mt.data || []; status = st.data || []; pessoas = pe.data || []; clientes = cl.data || [];
   preencherSelects();
   montarFiltroPessoas();
   montarFiltrosRel();
-  $('#lojas-lista').innerHTML = [...new Set(linhas.map((l) => l.loja))].sort().map((l) => `<option value="${esc(l)}">`).join('');
+  $('#lojas-lista').innerHTML = clientes.filter((c) => c.ativo).map((c) => `<option value="${esc(c.nome)}">`).join('');
   renderMeus(); renderTodos(); renderStatus(); renderManuts(); renderRel();
   if (isAdmin()) renderCad();
 }
@@ -276,10 +277,16 @@ async function aoTrocarVeiculo() {
     if (!$('#f-kmsaida').value && !editandoId) { $('#f-kmsaida').value = data; atualizarTotal(); }
   }
 }
+const normN = (t) => (t || '').trim().replace(/\s+/g, ' ').toUpperCase();
+function lojaOk(nome) {
+  const n = normN(nome);
+  if (clientes.some((c) => c.ativo && normN(c.nome) === n)) return true;
+  return !!editandoId && normN(linhas.find((l) => l.id === editandoId)?.loja) === n; // edição mantém o nome antigo
+}
 function lerForm() {
   const p = {
     data: $('#f-data').value,
-    loja: $('#f-loja').value.trim(),
+    loja: clientes.find((c) => normN(c.nome) === normN($('#f-loja').value))?.nome || $('#f-loja').value.trim(),
     cidade: $('#f-cidade').value.trim() || null,
     motivo: $('#f-motivo').value,
     acompanhante: $('#f-acomp').value.trim() || null,
@@ -300,7 +307,8 @@ function checar(p, parcial = false) {
   const total = somaCustos(p);
   if (!p.data) erros.push('Informe a data.');
   else if (p.data > hoje()) erros.push('A data não pode ser futura.');
-  if (!p.loja) erros.push('Informe a loja.');
+  if (!p.loja) erros.push('Informe o cliente.');
+  else if (!lojaOk(p.loja)) erros.push('Cliente não encontrado na lista. Escolha um da lista ao digitar (se for novo, peça ao David para cadastrar).');
   if (!p.motivo) erros.push('Escolha o motivo.');
   if (!p.veiculo) erros.push('Escolha o veículo.');
   for (const [k, sel] of Object.entries(ids)) {
@@ -578,6 +586,19 @@ function renderCad() {
         <div><label for="nu-senha">Senha (mín. 8)</label><div class="campo"><input id="nu-senha" type="password" autocomplete="new-password">${OLHO}</div></div>
         <div><label for="nu-role">Perfil</label><select id="nu-role">${Object.entries(PERFIS).map(([k, v]) => `<option value="${k}" ${k === 'colaborador' ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
         <button type="button" class="btn" data-act="add-colab">Criar usuário</button></div>`;
+  } else if (cadAba === 'clientes') {
+    const q = ($('#cl-busca')?.value || '').trim().toUpperCase();
+    const lista = clientes.filter((x) => !q || x.nome.toUpperCase().includes(q));
+    c.innerHTML = `<label for="cl-busca">Buscar cliente</label><input id="cl-busca" value="${esc(q)}" placeholder="Digite parte do nome" autocomplete="off">
+      <p class="hint">${clientes.length} clientes cadastrados${q ? ' · ' + lista.length + ' encontrados' : ''}${lista.length > 100 ? ' · mostrando os 100 primeiros' : ''}.</p>
+      <div class="scroll"><table><tr><th>Cliente</th><th>Ativo</th><th></th></tr>` +
+      lista.slice(0, 100).map((x) => `<tr data-id="${esc(x.nome)}"><td>${esc(x.nome)}</td><td><input type="checkbox" class="c-ativo" ${x.ativo ? 'checked' : ''}></td>
+        <td><button type="button" class="linkbtn" data-act="salvar-cli">Salvar</button></td></tr>`).join('') + `</table></div>
+      <h3>Novo cliente</h3>
+      <div class="addrow"><div><label for="n-cli">Nome do cliente</label><input id="n-cli"></div>
+        <button type="button" class="btn" data-act="add-cli">Adicionar</button></div>
+      <p class="hint">Só os clientes ativos aparecem para escolha no lançamento. O nome não pode ser alterado depois (ele liga o cliente às visitas).</p>`;
+    const bi = $('#cl-busca'); bi.addEventListener('input', () => { renderCad(); const b2 = $('#cl-busca'); b2.focus(); b2.setSelectionRange(b2.value.length, b2.value.length); });
   } else if (cadAba === 'motivos') {
     c.innerHTML = `<div class="scroll"><table><tr><th>Código</th><th>Nome</th><th>Tipo</th><th>Ativo</th><th></th></tr>` +
       motivos.map((m) => `<tr data-id="${esc(m.codigo)}"><td><b>${esc(m.codigo)}</b></td><td><input class="c-nome" value="${esc(m.nome)}"></td>
@@ -642,6 +663,13 @@ async function aoClicarCad(e) {
     const codigo = $('#n-cod').value.trim().toUpperCase(), nome = $('#n-nome').value.trim();
     if (!/^[A-Z0-9]{1,10}$/.test(codigo) || !nome) { msg(saida, 'erro', 'Informe um código (letras e números, ex.: M12) e o nome.'); b.disabled = false; return; }
     r = await sb.from('motivos').insert({ codigo, nome, tipo: $('#n-tipo').value }).select(); ok = 'Motivo adicionado.';
+  } else if (act === 'salvar-cli') {
+    r = await sb.from('clientes').update({ ativo: tr.querySelector('.c-ativo').checked }).eq('nome', id).select();
+  } else if (act === 'add-cli') {
+    const nome = $('#n-cli').value.trim().replace(/\s+/g, ' ');
+    if (!nome) { msg(saida, 'erro', 'Informe o nome do cliente.'); b.disabled = false; return; }
+    if (clientes.some((x) => normN(x.nome) === normN(nome))) { msg(saida, 'erro', 'Esse cliente já está cadastrado.'); b.disabled = false; return; }
+    r = await sb.from('clientes').insert({ nome }).select(); ok = 'Cliente adicionado.';
   } else if (act === 'salvar-veic') {
     r = await sb.from('veiculos').update({ placa: tr.querySelector('.c-placa').value.trim().toUpperCase() || null, ativo: tr.querySelector('.c-ativo').checked }).eq('nome', id).select();
   } else if (act === 'add-veic') {
