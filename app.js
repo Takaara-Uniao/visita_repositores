@@ -33,7 +33,7 @@ const FOTOS = [['saida', '#f-foto-saida', '#st-foto-saida', 'foto_km_saida'], ['
 // ---------- estado ----------
 let sb, user = null, perfil = null;
 let linhas = [], pessoas = [], motivos = [], veiculos = [], manuts = [], status = [], clientes = [], escala = [], escErro = false;
-let escMes = '', escPessoa = '', escEditId = null;
+let escMes = '', escPessoa = '', escRegiao = '', escEditId = null;
 const REGIOES = ['São José do Rio Preto-SP', 'Ribeirão Preto-SP', 'Três Lagoas-MS', 'Araçatuba-SP', 'Araraquara-SP', 'Santa Fé do Sul-SP', 'Catanduva-SP', 'Bauru-SP', 'Lins-SP', 'Marilia-SP', 'Frutal-MG', 'Londrina-PR', 'Barretos-SP'];
 const DIAS = ['Domingo', 'Segunda - Feira', 'Terça - Feira', 'Quarta - Feira', 'Quinta - Feira', 'Sexta - Feira', 'Sábado'];
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -167,6 +167,7 @@ function ligarEventos() {
   $('#e-ant').addEventListener('click', () => mudaMes(-1));
   $('#e-prox').addEventListener('click', () => mudaMes(1));
   $('#e-pessoa').addEventListener('input', (e) => { escPessoa = e.target.value; renderEsc(); });
+  $('#e-regiao').addEventListener('input', (e) => { escRegiao = e.target.value; renderEsc(); });
   $('#e-print').addEventListener('click', () => window.print());
   $('#e-tabela').addEventListener('click', aoClicarEsc);
   $('#esc-form').addEventListener('submit', salvarEsc);
@@ -476,11 +477,14 @@ function renderEsc() {
     sel.innerHTML = lista.map((p) => `<option value="${p.id}">${esc(p.nome)}</option>`).join('');
     sel.value = escPessoa; $('#e-pessoa-box').classList.remove('hide');
   } else { escPessoa = perfil.id; $('#e-pessoa-box').classList.add('hide'); }
+  const selR = $('#e-regiao');
+  selR.innerHTML = '<option value="">Todas as regiões</option>' + REGIOES.map((x) => `<option>${esc(x)}</option>`).join('');
+  selR.value = escRegiao;
   const [ano, mes] = escMes.split('-').map(Number);
   $('#e-mes').textContent = `${MESES[mes - 1]} ${ano}`;
   msg($('#e-aviso'), 'aviso', escErro ? 'A escala ainda não está liberada no banco (falta rodar o SQL da etapa 10). Avise o David.' : '');
   const dias = new Date(ano, mes, 0).getDate();
-  const doDia = (iso) => escala.filter((r) => r.user_id === escPessoa && r.data === iso);
+  const doDia = (iso) => escala.filter((r) => r.user_id === escPessoa && r.data === iso && (!escRegiao || (r.tipo !== 'folga' && r.regiao === escRegiao)));
   const edita = podeEditarEsc(), hj = hoje();
   let plan = 0, folgas = 0, html = '<tr><th>Data</th><th>Dia da semana</th><th>Região</th><th>Cidade</th><th>Loja / Cliente</th><th>Motivo</th><th>Acompanhante</th><th>Observações</th><th class="noprint2"></th></tr>';
   for (let d = 1; d <= dias; d++) {
@@ -488,6 +492,7 @@ function renderEsc() {
     const rows = doDia(iso).sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''));
     const cls = (extra) => [extra, iso === hj ? 'hoje' : ''].filter(Boolean).join(' ');
     if (!rows.length) {
+      if (escRegiao) continue;
       const dom = dowDe(iso) === 0; if (dom) folgas++;
       html += `<tr class="${cls(dom ? 'folga' : '')}"><td class="dt">${fmtData(iso)}</td><td><span class="chip dia">${esc(rotuloDia(iso, dom))}</span></td><td colspan="6" class="hint">${dom ? '' : 'A definir'}</td><td class="noprint2">${edita ? `<span class="acts2"><button type="button" data-esc-add="${iso}">Planejar</button></span>` : ''}</td></tr>`;
       continue;
@@ -503,7 +508,7 @@ function renderEsc() {
     });
   }
   $('#e-tabela').innerHTML = html;
-  $('#e-resumo').textContent = `${plan} visita${plan === 1 ? '' : 's'} planejada${plan === 1 ? '' : 's'} · ${folgas} dia${folgas === 1 ? '' : 's'} de folga` + (isStaff() ? ' · ' + nomeDe(escPessoa) : '');
+  $('#e-resumo').textContent = `${plan} visita${plan === 1 ? '' : 's'} planejada${plan === 1 ? '' : 's'} · ${folgas} dia${folgas === 1 ? '' : 's'} de folga` + (escRegiao ? ' · ' + escRegiao : '') + (isStaff() ? ' · ' + nomeDe(escPessoa) : '');
   $('#cidades-lista').innerHTML = [...new Set([...escala.map((r) => r.cidade), ...linhas.map((l) => l.cidade)].filter(Boolean))].sort().map((c) => `<option value="${esc(c)}">`).join('');
 }
 function abrirEsc(iso, r) {
