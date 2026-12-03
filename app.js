@@ -19,7 +19,9 @@ const porCodigo = (a, b) => (num(a.codigo.replace(/\D/g, '')) - num(b.codigo.rep
 const TIPOS_MANUT = ['Troca de óleo', 'Pneus', 'Freios', 'Revisão', 'Elétrica', 'Suspensão', 'Funilaria', 'Outro'];
 const TIPOS_MOTIVO = ['Corretivo', 'Preventivo', 'RH', 'Desenvolvimento', 'Estratégico', 'Qualidade'];
 const OLHO = '<button type="button" class="olho" aria-label="Mostrar senha" data-olho><svg width="22" height="20" viewBox="0 0 24 24" fill="none" stroke="#5b6675" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/><line class="risco" x1="3" y1="3" x2="21" y2="21" style="display:none"/></svg></button>';
-const PERFIS = { admin: 'Administrador', supervisor: 'Supervisor', colaborador: 'Colaborador' };
+const PERFIS = { admin: 'Administrador', supervisor: 'Supervisor', colaborador: 'Colaborador', diretoria: 'Diretoria' };
+const PROBLEMA = ['M1', 'M2', 'M3']; // visitas por problema: mercadoria, logística, funcionário
+const CRITICIDADES = ['Baixo', 'Médio', 'Alto'];
 const MAX_KM_DIA = 1000;   // o banco recusa acima disto (maior diária da base: 631 km)
 const AVISO_VALOR = 2000;  // acima disto o app pede para conferir
 const MAX_VALOR = 20000;   // acima disto o app e o banco recusam
@@ -33,7 +35,9 @@ let sb, user = null, perfil = null;
 let linhas = [], pessoas = [], motivos = [], veiculos = [], manuts = [], status = [], clientes = [];
 let editandoId = null, editFotos = { saida: null, chegada: null, nota: null, custo: {} }, ultimoKm = null, avisosVistos = '';
 let editandoAberta = false, usrSenhaId = null, mEditId = null, mFotoAtual = null, cadAba = 'colab';
-const isStaff = () => !!perfil && (perfil.role === 'admin' || perfil.role === 'supervisor');
+const isStaff = () => !!perfil && ['admin', 'supervisor', 'diretoria'].includes(perfil.role);
+const isDiretoria = () => !!perfil && perfil.role === 'diretoria';
+const verRanking = () => !!perfil && (perfil.role === 'diretoria' || perfil.role === 'admin');
 const isAdmin = () => !!perfil && perfil.role === 'admin';
 const veicInfo = (nome) => veiculos.find((v) => v.nome === nome);
 const nomeDe = (id) => pessoas.find((p) => p.id === id)?.nome ?? '—';
@@ -78,10 +82,12 @@ async function aplicarSessao(session) {
   $('#r-pessoa').parentElement.classList.toggle('hide', !isStaff());
   $('#r-pessoas').closest('.card').classList.toggle('hide', !isStaff());
   $('#tab-cad').classList.toggle('hide', !isAdmin());
+  $('#tab-rank').classList.toggle('hide', !verRanking());
+  ['lancar', 'meus', 'manut'].forEach((t) => $('#tab-' + t).classList.toggle('hide', isDiretoria()));
   await carregar();
   novoFormulario();
   novaManutencao();
-  abrirAba('lancar');
+  abrirAba(isDiretoria() ? 'rank' : 'lancar');
 }
 
 async function carregar() {
@@ -102,7 +108,7 @@ async function carregar() {
   montarFiltroPessoas();
   montarFiltrosRel();
   $('#lojas-lista').innerHTML = clientes.filter((c) => c.ativo).map((c) => `<option value="${esc(c.nome)}">`).join('');
-  renderMeus(); renderTodos(); renderStatus(); renderManuts(); renderRel();
+  renderMeus(); renderTodos(); renderRank(); renderStatus(); renderManuts(); renderRel();
   if (isAdmin()) renderCad();
 }
 
@@ -149,6 +155,9 @@ function ligarEventos() {
   $('#mf-foto').addEventListener('change', () => { $('#st-mf-foto').textContent = $('#mf-foto').files[0] ? 'Foto selecionada ✓' : (mFotoAtual ? 'Foto já enviada ✓ (escolha outra para trocar)' : ''); });
 
   ['#t-de', '#t-ate', '#t-pessoa', '#t-busca'].forEach((s) => $(s).addEventListener('input', renderTodos));
+  ['#k-de', '#k-ate', '#k-busca', '#k-ord'].forEach((s) => $(s).addEventListener('input', renderRank));
+  $('#k-csv').addEventListener('click', baixarRankCsv);
+  $('#k-print').addEventListener('click', () => window.print());
   $('#t-csv').addEventListener('click', baixarCsv);
   ['#r-de', '#r-ate', '#r-pessoa', '#r-veic', '#r-cat', '#r-motivo'].forEach((s) => $(s).addEventListener('input', renderRel));
   document.querySelectorAll('[data-rp]').forEach((b) => b.addEventListener('click', () => periodoRel(b.dataset.rp)));
@@ -172,7 +181,7 @@ function ligarEventos() {
 }
 
 function abrirAba(nome) {
-  for (const t of ['lancar', 'meus', 'manut', 'todos', 'rel', 'cad']) $('#v-' + t).classList.toggle('hide', t !== nome);
+  for (const t of ['lancar', 'meus', 'manut', 'todos', 'rank', 'rel', 'cad']) $('#v-' + t).classList.toggle('hide', t !== nome);
   document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === nome));
   window.scrollTo(0, 0);
 }
@@ -294,6 +303,7 @@ function lerForm() {
     km_saida: intOuNulo($('#f-kmsaida').value),
     km_chegada: intOuNulo($('#f-kmchegada').value),
     obs: $('#f-obs').value.trim() || null,
+    criticidade: $('#f-crit').value || null,
   };
   for (const [k, sel] of Object.entries(ids)) p[k] = Math.round(num($(sel).value) * 100) / 100;
   if (ehTerceiro()) { p.km_saida = null; p.km_chegada = null; }
@@ -396,7 +406,7 @@ function editar(id) {
   $('#f-motivo').value = l.motivo; $('#f-acomp').value = l.acompanhante ?? '';
   $('#f-veiculo').value = l.veiculo ?? ''; $('#f-kmsaida').value = l.km_saida ?? ''; $('#f-kmchegada').value = l.km_chegada ?? '';
   for (const [k, sel] of Object.entries(ids)) $(sel).value = Number(l[k]) ? l[k] : '';
-  $('#f-obs').value = l.obs ?? '';
+  $('#f-obs').value = l.obs ?? ''; $('#f-crit').value = l.criticidade ?? '';
   $('#f-titulo').textContent = editandoAberta ? 'Finalizar viagem' : 'Editar visita';
   $('#f-salvar').textContent = editandoAberta ? 'Finalizar e salvar' : 'Salvar alterações';
   $('#f-cancelar').classList.remove('hide');
@@ -425,6 +435,42 @@ function renderMeus() {
       <div class="l2">${aberta(l) ? '<span class="badge at">Em andamento</span> ' : ''}<span class="tag">${esc(l.motivo)}</span> ${esc(nomeMotivo(l.motivo))}${l.km ? ' · ' + milhar(l.km) + ' km' : ''}${l.acompanhante ? ' · com ' + esc(l.acompanhante) : ''}</div>
       <div class="acts">${fotosVisita(l).length ? `<button type="button" data-ft="v:${l.id}">Fotos</button>` : ''}<button type="button" data-ed="${l.id}">${aberta(l) ? 'Finalizar' : 'Editar'}</button><button type="button" class="del" data-ex="${l.id}">Excluir</button></div>
     </div>`).join('') : '<p class="hint">Nenhum lançamento ainda.</p>';
+}
+
+// ---------- ranking (diretoria e administrador) ----------
+let rankLinhas = [];
+const CRIT_PESO = { Alto: 3, Médio: 2, Baixo: 1 };
+function calcRank() {
+  const de = $('#k-de').value, ate = $('#k-ate').value, q = $('#k-busca').value.trim().toLowerCase();
+  const g = new Map();
+  for (const l of linhas.filter((x) => (!de || x.data >= de) && (!ate || x.data <= ate) && (!q || x.loja.toLowerCase().includes(q)))) {
+    const k = normN(l.loja); let a = g.get(k);
+    if (!a) { a = { loja: l.loja, cidade: l.cidade || '', vis: 0, prob: 0, mot: new Map(), ult: '', crit: '', obs: '', critData: '' }; g.set(k, a); }
+    a.vis++; if (PROBLEMA.includes(l.motivo)) a.prob++;
+    a.mot.set(l.motivo, (a.mot.get(l.motivo) || 0) + 1);
+    if (l.data > a.ult) { a.ult = l.data; if (l.cidade) a.cidade = l.cidade; }
+    if (l.criticidade && l.data >= a.critData) { a.critData = l.data; a.crit = l.criticidade; a.obs = l.obs || ''; }
+  }
+  const ord = $('#k-ord').value;
+  const lista = [...g.values()].map((a) => ({ ...a, motTop: [...a.mot.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] || '' }));
+  lista.sort((x, y) => ord === 'prob' ? y.prob - x.prob || y.vis - x.vis : ord === 'crit' ? (CRIT_PESO[y.crit] || 0) - (CRIT_PESO[x.crit] || 0) || y.vis - x.vis : y.vis - x.vis || x.loja.localeCompare(y.loja));
+  return lista;
+}
+function renderRank() {
+  if (!verRanking()) return;
+  rankLinhas = calcRank();
+  const nomeM = (c) => (motivos.find((m) => m.codigo === c)?.nome || '');
+  const cls = { Alto: 'red', Médio: 'amb', Baixo: 'grn' };
+  $('#k-tabela').innerHTML = '<tr><th>#</th><th>Loja / Cliente</th><th>Cidade</th><th class="n">Visitas</th><th class="n">Por problema</th><th>Motivo mais frequente</th><th>Última visita</th><th>Criticidade</th><th>Observação</th></tr>' +
+    (rankLinhas.map((a, i) => `<tr><td>${i + 1}</td><td><b>${esc(a.loja)}</b></td><td>${esc(a.cidade)}</td><td class="n">${a.vis}</td><td class="n">${a.prob}</td><td><span class="tag">${esc(a.motTop)}</span> ${esc(nomeM(a.motTop))}</td><td>${fmtData(a.ult)}</td><td class="${cls[a.crit] || ''}">${esc(a.crit || '—')}</td><td>${esc(a.obs)}</td></tr>`).join('') || '<tr><td colspan="9" class="hint">Nenhuma visita no período.</td></tr>');
+  $('#k-total').textContent = rankLinhas.length + ' lojas · ' + rankLinhas.reduce((s, a) => s + a.vis, 0) + ' visitas';
+}
+function baixarRankCsv() {
+  const cel = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const cab = ['Posição', 'Loja / Cliente', 'Cidade', 'Total de visitas', 'Visitas por problema (M1+M2+M3)', 'Motivo mais frequente', 'Última visita', 'Criticidade', 'Observação'];
+  const rows = rankLinhas.map((a, i) => [i + 1, a.loja, a.cidade, a.vis, a.prob, a.motTop, fmtData(a.ult), a.crit, a.obs].map(cel).join(';'));
+  const blob = new Blob(['﻿' + [cab.map(cel).join(';'), ...rows].join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'ranking-lojas.csv'; a.click(); URL.revokeObjectURL(a.href);
 }
 
 // ---------- supervisor / admin ----------

@@ -41,10 +41,11 @@
     </div>
   </header>
   <nav id="nav">
-    <button data-tab="lancar" class="on">Lançar</button>
-    <button data-tab="meus">Meus</button>
-    <button data-tab="manut">Manutenção</button>
+    <button data-tab="lancar" id="tab-lancar" class="on">Lançar</button>
+    <button data-tab="meus" id="tab-meus">Meus</button>
+    <button data-tab="manut" id="tab-manut">Manutenção</button>
     <button data-tab="todos" id="tab-todos" class="hide">Todos</button>
+    <button data-tab="rank" id="tab-rank" class="hide">Ranking</button>
     <button data-tab="rel" id="tab-rel">Relatório</button>
     <button data-tab="cad" id="tab-cad" class="hide">Cadastros</button>
   </nav>
@@ -106,6 +107,10 @@
 
         <label for="f-obs">Observações</label>
         <textarea id="f-obs" rows="2"></textarea>
+
+        <label for="f-crit">Criticidade da loja (opcional)</label>
+        <select id="f-crit"><option value="">Não informar</option><option>Baixo</option><option>Médio</option><option>Alto</option></select>
+        <p class="hint">Como você avalia a loja nesta visita. Vai para o Ranking da diretoria junto com a observação acima.</p>
 
         <div class="total">Total: <span id="f-total">R$ 0,00</span></div>
         <div id="f-msg"></div>
@@ -175,6 +180,24 @@
       </div>
       <div class="card"><h2>Por pessoa</h2><div class="scroll"><table id="t-resumo"></table></div></div>
       <div class="card"><h2>Lançamentos</h2><div class="scroll"><table id="t-tabela"></table></div></div>
+    </section>
+
+    <!-- RANKING (diretoria e administrador) -->
+    <section id="v-rank" class="hide">
+      <div class="card">
+        <h2>Ranking de lojas</h2>
+        <div class="g2">
+          <div><label for="k-de">De</label><input id="k-de" type="date"></div>
+          <div><label for="k-ate">Até</label><input id="k-ate" type="date"></div>
+          <div><label for="k-busca">Loja contém</label><input id="k-busca" autocomplete="off"></div>
+          <div><label for="k-ord">Ordenar por</label><select id="k-ord"><option value="vis">Mais visitas</option><option value="prob">Mais visitas por problema</option><option value="crit">Criticidade</option></select></div>
+        </div>
+        <p class="hint" id="k-total"></p>
+        <button class="btn sec noprint" id="k-csv" type="button">Baixar CSV (Excel)</button>
+        <button class="btn sec noprint" id="k-print" type="button">Imprimir</button>
+      </div>
+      <div class="card"><div class="scroll"><table id="k-tabela"></table></div>
+        <p class="hint">Visitas por problema = motivos M1, M2 e M3. A criticidade e a observação vêm da visita mais recente em que alguém marcou a criticidade.</p></div>
     </section>
 
     <!-- RELATÓRIO (todos; colaborador vê só o seu) -->
