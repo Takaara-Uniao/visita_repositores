@@ -456,7 +456,7 @@ function renderMeus() {
 // ---------- aba Visitas: escala do mês ----------
 const dowDe = (iso) => new Date(iso + 'T12:00:00').getDay();
 const mudaMes = (d) => { const [a, m] = escMes.split('-').map(Number); const x = new Date(a, m - 1 + d, 1); escMes = x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'); renderEsc(); };
-const podeEditarEsc = () => !!perfil && !isDiretoria() && (escPessoa === perfil.id || isAdmin());
+const podeEditarEsc = () => isStaff(); // supervisor, diretoria e administrador editam a escala de qualquer pessoa; colaborador só vê a sua
 const classeMotivo = (cod) => {
   const t = motivos.find((m) => m.codigo === cod)?.tipo;
   return { Corretivo: 'd', RH: 'd', Preventivo: 'i', Estratégico: 's', Desenvolvimento: 'w', Qualidade: 'p' }[t] || 'n';
