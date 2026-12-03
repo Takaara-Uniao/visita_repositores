@@ -8,7 +8,7 @@
 <title>Visitas e Despesas</title>
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="style.css">
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600&family=Urbanist:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
 
@@ -42,6 +42,7 @@
   </header>
   <nav id="nav">
     <button data-tab="lancar" id="tab-lancar" class="on">Lançar</button>
+    <button data-tab="esc" id="tab-esc">Visitas</button>
     <button data-tab="meus" id="tab-meus">Meus</button>
     <button data-tab="manut" id="tab-manut">Manutenção</button>
     <button data-tab="todos" id="tab-todos" class="hide">Todos</button>
@@ -182,6 +183,20 @@
       <div class="card"><h2>Lançamentos</h2><div class="scroll"><table id="t-tabela"></table></div></div>
     </section>
 
+    <!-- VISITAS = escala do mês (onde vai em cada dia) -->
+    <section id="v-esc" class="hide">
+      <div class="card">
+        <h2>Escala de visitas</h2>
+        <div class="mes noprint"><button type="button" id="e-ant" aria-label="Mês anterior">‹</button><b id="e-mes"></b><button type="button" id="e-prox" aria-label="Próximo mês">›</button></div>
+        <div id="e-pessoa-box" class="hide noprint"><label for="e-pessoa">Pessoa</label><select id="e-pessoa"></select></div>
+        <p class="hint" id="e-resumo"></p>
+        <div id="e-aviso"></div>
+        <button class="btn sec noprint" id="e-print" type="button">Imprimir</button>
+      </div>
+      <div class="card"><div class="scroll"><table class="esc" id="e-tabela"></table></div>
+        <p class="hint noprint">Dias de folga e feriado ficam em vermelho. Toque em "Planejar" ou "Editar" para definir onde a visita vai ser. Domingos aparecem como folga até alguém planejar uma visita.</p></div>
+    </section>
+
     <!-- RANKING (diretoria e administrador) -->
     <section id="v-rank" class="hide">
       <div class="card">
@@ -266,6 +281,27 @@
     <div id="us-msg"></div>
     <button class="btn" id="us-ok" type="submit">Salvar senha</button>
     <button class="btn sec" id="us-cancelar" type="button">Cancelar</button>
+  </form>
+</div>
+
+<div id="dlg-esc" class="overlay hide">
+  <form id="esc-form" class="card dlg">
+    <h2 id="esc-titulo">Planejar visita</h2>
+    <label for="es-data">Data</label><input id="es-data" type="date" required>
+    <label for="es-tipo">Tipo do dia</label>
+    <select id="es-tipo"><option value="visita">Visita</option><option value="folga">Feriado / Folga</option></select>
+    <div id="es-campos">
+      <label for="es-regiao">Região</label><select id="es-regiao"></select>
+      <label for="es-cidade">Cidade</label><input id="es-cidade" list="cidades-lista" autocomplete="off"><datalist id="cidades-lista"></datalist>
+      <label for="es-loja">Loja / Cliente</label><input id="es-loja" list="lojas-lista" autocomplete="off">
+      <label for="es-motivo">Motivo da visita</label><select id="es-motivo"></select>
+      <label for="es-acomp">Acompanhante (deixe vazio se for NÃO)</label><input id="es-acomp" autocomplete="off">
+    </div>
+    <label for="es-obs">Observações</label><textarea id="es-obs" rows="2"></textarea>
+    <div id="es-msg"></div>
+    <button class="btn" id="es-ok" type="submit">Salvar</button>
+    <button class="btn sec" id="es-del" type="button">Excluir este dia</button>
+    <button class="btn sec" id="es-cancelar" type="button">Cancelar</button>
   </form>
 </div>
 

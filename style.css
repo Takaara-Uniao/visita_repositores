@@ -1,6 +1,6 @@
-:root{--verde:#2e7d32;--verde-esc:#1b5e20;--bg:#f4f6f4;--card:#fff;--txt:#1d2a1e;--mut:#5d6b5e;--bd:#d9e0d9;--erro:#b3261e;--aviso:#8a5a00;--avisobg:#fff4d6}
+:root{--verde:#0E8F45;--verde-esc:#0A7238;--bg:#DEE9F4;--card:#F4F7FB;--txt:#191C18;--mut:#5C625B;--bd:#CFDAE8;--erro:#8E1713;--aviso:#A06E00;--avisobg:#FDF0D3;--raised:#F7FAFD;--sel:#EAF5EE;--hover:#E9F0F8}
 *{box-sizing:border-box}
-body{margin:0;font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--txt)}
+body{margin:0;font:16px/1.4 Urbanist,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--txt)}
 header{background:var(--verde);color:#fff;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;position:sticky;top:0;z-index:5}
 header b{font-size:17px}header small{opacity:.85;display:block;font-size:12px}
 header button{background:#ffffff26;color:#fff;border:0;border-radius:8px;padding:8px 12px;font-size:14px}
@@ -101,3 +101,33 @@ tr.tot td{border-top:2px solid var(--bd);background:#f4f8f4}
 }
 
 .red{color:#b3261e;font-weight:700}.amb{color:#8a5a00;font-weight:700}.grn{color:#0b6b36;font-weight:700}
+
+/* ---- padrão visual Takaara (design system): superfícies slate, ações em verde, status semânticos ---- */
+nav,.kpi,.btn.sec,.item .acts button,.subnav button,.lb img{background:var(--card)}
+input,select,textarea{background:var(--raised);border-radius:10px}
+input:focus,select:focus,textarea:focus{outline:2px solid #86CD9F;border-color:#169B4F}
+.card,.kpi{border-radius:16px}
+.btn{border-radius:10px}
+.subnav button{border-radius:999px}.subnav button.on{background:var(--verde);color:#fff}
+nav button.on{color:var(--verde-esc)}
+.msg.erro{background:#FBE3E1;color:#8E1713}.msg.ok{background:#DCF0E2;color:#0A7238}
+.tag{background:#DCF0E2;color:#0A7238;border-radius:999px;padding:1px 8px}
+.badge{border-radius:999px}.badge.ok{background:#DCF0E2;color:#0A7238}.badge.ve{background:#FBE3E1;color:#8E1713}.badge.nd{background:#E3EAF3;color:#4A5768}
+.item .acts button.del{border-color:#F3B7B3}
+.red{color:#8E1713}.amb{color:#A06E00}.grn{color:#0A7238}
+th{background:#E7EEF7}
+tr:hover td{background:var(--hover)}
+/* ---- aba Visitas (escala do mês) ---- */
+.mes{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.mes b{font-size:18px;text-transform:capitalize}.mes button{border:1px solid var(--bd);background:var(--card);border-radius:999px;padding:6px 14px;font-size:16px;color:var(--verde-esc)}
+table.esc td,table.esc th{white-space:nowrap}
+table.esc td.obs{white-space:normal;min-width:180px;max-width:320px}
+table.esc tr.folga td{background:#FBE3E1;color:#8E1713}
+table.esc tr.folga td.dt{text-decoration:line-through}
+table.esc tr.hoje td{background:var(--sel)}table.esc tr.hoje td:first-child{box-shadow:inset 3px 0 0 var(--verde)}
+.chip{display:inline-block;border-radius:999px;padding:1px 10px;font-size:13px;font-weight:600}
+.chip.s{background:#DCF0E2;color:#0A7238}.chip.w{background:#FDF0D3;color:#A06E00}.chip.d{background:#FBE3E1;color:#8E1713}.chip.i{background:#E1EBF9;color:#154A94}.chip.n{background:#E3EAF3;color:#4A5768}.chip.p{background:#E7E3F5;color:#4B33A8}
+.chip.dia{background:#FDF0D3;color:#A06E00}
+table.esc tr.folga .chip.dia{background:#8E1713;color:#fff}
+.acts2{display:flex;gap:6px}.acts2 button{border:1px solid var(--bd);background:var(--card);border-radius:8px;padding:4px 10px;font-size:13px;color:var(--verde-esc)}
+@media print{table.esc{font-size:10px}.noprint2{display:none!important}}

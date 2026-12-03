@@ -32,7 +32,11 @@ const FOTOS = [['saida', '#f-foto-saida', '#st-foto-saida', 'foto_km_saida'], ['
 
 // ---------- estado ----------
 let sb, user = null, perfil = null;
-let linhas = [], pessoas = [], motivos = [], veiculos = [], manuts = [], status = [], clientes = [];
+let linhas = [], pessoas = [], motivos = [], veiculos = [], manuts = [], status = [], clientes = [], escala = [], escErro = false;
+let escMes = '', escPessoa = '', escEditId = null;
+const REGIOES = ['São José do Rio Preto-SP', 'Ribeirão Preto-SP', 'Três Lagoas-MS', 'Araçatuba-SP', 'Araraquara-SP', 'Santa Fé do Sul-SP', 'Catanduva-SP', 'Bauru-SP', 'Lins-SP', 'Marilia-SP', 'Frutal-MG', 'Londrina-PR', 'Barretos-SP'];
+const DIAS = ['Domingo', 'Segunda - Feira', 'Terça - Feira', 'Quarta - Feira', 'Quinta - Feira', 'Sexta - Feira', 'Sábado'];
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 let editandoId = null, editFotos = { saida: null, chegada: null, nota: null, custo: {} }, ultimoKm = null, avisosVistos = '';
 let editandoAberta = false, usrSenhaId = null, mEditId = null, mFotoAtual = null, cadAba = 'colab';
 const isStaff = () => !!perfil && ['admin', 'supervisor', 'diretoria'].includes(perfil.role);
@@ -83,6 +87,7 @@ async function aplicarSessao(session) {
   $('#r-pessoas').closest('.card').classList.toggle('hide', !isStaff());
   $('#tab-cad').classList.toggle('hide', !isAdmin());
   $('#tab-rank').classList.toggle('hide', !verRanking());
+  escMes = hoje().slice(0, 7); escPessoa = '';
   ['lancar', 'meus', 'manut'].forEach((t) => $('#tab-' + t).classList.toggle('hide', isDiretoria()));
   await carregar();
   novoFormulario();
@@ -91,7 +96,7 @@ async function aplicarSessao(session) {
 }
 
 async function carregar() {
-  const [v, m, ve, mt, st, pe, cl] = await Promise.all([
+  const [v, m, ve, mt, st, pe, cl, es] = await Promise.all([
     sb.from('visitas').select('*').order('data', { ascending: false }).order('created_at', { ascending: false }).limit(2000),
     sb.from('motivos').select('*'),
     sb.from('veiculos').select('*').order('nome'),
@@ -99,16 +104,18 @@ async function carregar() {
     sb.rpc('status_manutencao'),
     sb.from('profiles').select('id,nome,role,ativo,email').order('nome'),
     sb.from('clientes').select('*').order('nome').limit(5000),
+    sb.from('escala').select('*').order('data').limit(5000),
   ]);
   const falha = [v, m, ve, mt, st, pe, cl].find((r) => r.error);
   if (falha) { alert('Erro ao carregar: ' + falha.error.message); return; }
   linhas = v.data || []; motivos = (m.data || []).sort(porCodigo); veiculos = ve.data || [];
   manuts = mt.data || []; status = st.data || []; pessoas = pe.data || []; clientes = cl.data || [];
+  escErro = !!es.error; escala = es.error ? [] : (es.data || []);
   preencherSelects();
   montarFiltroPessoas();
   montarFiltrosRel();
   $('#lojas-lista').innerHTML = clientes.filter((c) => c.ativo).map((c) => `<option value="${esc(c.nome)}">`).join('');
-  renderMeus(); renderTodos(); renderRank(); renderStatus(); renderManuts(); renderRel();
+  renderMeus(); renderTodos(); renderRank(); renderEsc(); renderStatus(); renderManuts(); renderRel();
   if (isAdmin()) renderCad();
 }
 
@@ -157,6 +164,15 @@ function ligarEventos() {
   ['#t-de', '#t-ate', '#t-pessoa', '#t-busca'].forEach((s) => $(s).addEventListener('input', renderTodos));
   ['#k-de', '#k-ate', '#k-busca', '#k-ord'].forEach((s) => $(s).addEventListener('input', renderRank));
   $('#k-csv').addEventListener('click', baixarRankCsv);
+  $('#e-ant').addEventListener('click', () => mudaMes(-1));
+  $('#e-prox').addEventListener('click', () => mudaMes(1));
+  $('#e-pessoa').addEventListener('input', (e) => { escPessoa = e.target.value; renderEsc(); });
+  $('#e-print').addEventListener('click', () => window.print());
+  $('#e-tabela').addEventListener('click', aoClicarEsc);
+  $('#esc-form').addEventListener('submit', salvarEsc);
+  $('#es-tipo').addEventListener('input', aplicarTipoEsc);
+  $('#es-cancelar').addEventListener('click', () => $('#dlg-esc').classList.add('hide'));
+  $('#es-del').addEventListener('click', excluirEsc);
   $('#k-print').addEventListener('click', () => window.print());
   $('#t-csv').addEventListener('click', baixarCsv);
   ['#r-de', '#r-ate', '#r-pessoa', '#r-veic', '#r-cat', '#r-motivo'].forEach((s) => $(s).addEventListener('input', renderRel));
@@ -181,7 +197,7 @@ function ligarEventos() {
 }
 
 function abrirAba(nome) {
-  for (const t of ['lancar', 'meus', 'manut', 'todos', 'rank', 'rel', 'cad']) $('#v-' + t).classList.toggle('hide', t !== nome);
+  for (const t of ['lancar', 'esc', 'meus', 'manut', 'todos', 'rank', 'rel', 'cad']) $('#v-' + t).classList.toggle('hide', t !== nome);
   document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === nome));
   window.scrollTo(0, 0);
 }
@@ -435,6 +451,117 @@ function renderMeus() {
       <div class="l2">${aberta(l) ? '<span class="badge at">Em andamento</span> ' : ''}<span class="tag">${esc(l.motivo)}</span> ${esc(nomeMotivo(l.motivo))}${l.km ? ' · ' + milhar(l.km) + ' km' : ''}${l.acompanhante ? ' · com ' + esc(l.acompanhante) : ''}</div>
       <div class="acts">${fotosVisita(l).length ? `<button type="button" data-ft="v:${l.id}">Fotos</button>` : ''}<button type="button" data-ed="${l.id}">${aberta(l) ? 'Finalizar' : 'Editar'}</button><button type="button" class="del" data-ex="${l.id}">Excluir</button></div>
     </div>`).join('') : '<p class="hint">Nenhum lançamento ainda.</p>';
+}
+
+// ---------- aba Visitas: escala do mês ----------
+const dowDe = (iso) => new Date(iso + 'T12:00:00').getDay();
+const mudaMes = (d) => { const [a, m] = escMes.split('-').map(Number); const x = new Date(a, m - 1 + d, 1); escMes = x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'); renderEsc(); };
+const podeEditarEsc = () => !!perfil && !isDiretoria() && (escPessoa === perfil.id || isAdmin());
+const classeMotivo = (cod) => {
+  const t = motivos.find((m) => m.codigo === cod)?.tipo;
+  return { Corretivo: 'd', RH: 'd', Preventivo: 'i', Estratégico: 's', Desenvolvimento: 'w', Qualidade: 'p' }[t] || 'n';
+};
+const classeLoja = (n) => (/^atacad/i.test(n) ? 's' : /^proen/i.test(n) ? 'w' : 'n');
+function rotuloDia(iso, folga) {
+  const d = dowDe(iso);
+  if (!folga) return DIAS[d];
+  return d === 0 ? 'Domingo/Folga' : d === 6 ? 'Sábado/Folga' : 'Feriado/Folga';
+}
+function renderEsc() {
+  if (!perfil) return;
+  const sel = $('#e-pessoa');
+  const lista = pessoas.filter((p) => p.ativo && p.role !== 'diretoria');
+  if (isStaff()) {
+    if (!escPessoa || !lista.some((p) => p.id === escPessoa)) escPessoa = (isDiretoria() ? (lista.find((p) => p.role === 'supervisor') || lista[0])?.id : perfil.id) || '';
+    sel.innerHTML = lista.map((p) => `<option value="${p.id}">${esc(p.nome)}</option>`).join('');
+    sel.value = escPessoa; $('#e-pessoa-box').classList.remove('hide');
+  } else { escPessoa = perfil.id; $('#e-pessoa-box').classList.add('hide'); }
+  const [ano, mes] = escMes.split('-').map(Number);
+  $('#e-mes').textContent = `${MESES[mes - 1]} ${ano}`;
+  msg($('#e-aviso'), 'aviso', escErro ? 'A escala ainda não está liberada no banco (falta rodar o SQL da etapa 10). Avise o David.' : '');
+  const dias = new Date(ano, mes, 0).getDate();
+  const doDia = (iso) => escala.filter((r) => r.user_id === escPessoa && r.data === iso);
+  const edita = podeEditarEsc(), hj = hoje();
+  let plan = 0, folgas = 0, html = '<tr><th>Data</th><th>Dia da semana</th><th>Região</th><th>Cidade</th><th>Loja / Cliente</th><th>Motivo</th><th>Acompanhante</th><th>Observações</th><th class="noprint2"></th></tr>';
+  for (let d = 1; d <= dias; d++) {
+    const iso = `${ano}-${String(mes).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const rows = doDia(iso).sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''));
+    const cls = (extra) => [extra, iso === hj ? 'hoje' : ''].filter(Boolean).join(' ');
+    if (!rows.length) {
+      const dom = dowDe(iso) === 0; if (dom) folgas++;
+      html += `<tr class="${cls(dom ? 'folga' : '')}"><td class="dt">${fmtData(iso)}</td><td><span class="chip dia">${esc(rotuloDia(iso, dom))}</span></td><td colspan="6" class="hint">${dom ? '' : 'A definir'}</td><td class="noprint2">${edita ? `<span class="acts2"><button type="button" data-esc-add="${iso}">Planejar</button></span>` : ''}</td></tr>`;
+      continue;
+    }
+    rows.forEach((r, i) => {
+      const folga = r.tipo === 'folga'; if (folga) folgas++; else plan++;
+      const lancada = !folga && linhas.some((l) => l.user_id === r.user_id && l.data === r.data && normN(l.loja) === normN(r.loja));
+      const podeLancar = !folga && !isDiretoria() && r.user_id === perfil.id && iso <= hj && !lancada;
+      const acts = (edita ? `<button type="button" data-esc-ed="${r.id}">Editar</button>${i === rows.length - 1 && !folga ? `<button type="button" data-esc-add="${iso}">+ outra</button>` : ''}` : '') + (podeLancar ? `<button type="button" data-esc-lan="${r.id}">Lançar</button>` : '') + (lancada ? '<span class="chip s">✓ lançada</span>' : '');
+      html += folga
+        ? `<tr class="${cls('folga')}"><td class="dt">${fmtData(iso)}</td><td><span class="chip dia">${esc(rotuloDia(iso, true))}</span></td><td colspan="6">${esc(r.obs || '')}</td><td class="noprint2"><span class="acts2">${acts}</span></td></tr>`
+        : `<tr class="${cls('')}"><td>${i ? '' : fmtData(iso)}</td><td>${i ? '' : `<span class="chip dia">${esc(rotuloDia(iso, false))}</span>`}</td><td>${esc(r.regiao || '')}</td><td>${esc(r.cidade || '')}</td><td><span class="chip ${classeLoja(r.loja || '')}">${esc(r.loja || '')}</span></td><td><span class="chip ${classeMotivo(r.motivo)}">${esc(r.motivo || '')}</span></td><td>${r.acompanhante ? 'SIM (' + esc(r.acompanhante) + ')' : 'NÃO'}</td><td class="obs">${esc(r.obs || '')}</td><td class="noprint2"><span class="acts2">${acts}</span></td></tr>`;
+    });
+  }
+  $('#e-tabela').innerHTML = html;
+  $('#e-resumo').textContent = `${plan} visita${plan === 1 ? '' : 's'} planejada${plan === 1 ? '' : 's'} · ${folgas} dia${folgas === 1 ? '' : 's'} de folga` + (isStaff() ? ' · ' + nomeDe(escPessoa) : '');
+  $('#cidades-lista').innerHTML = [...new Set([...escala.map((r) => r.cidade), ...linhas.map((l) => l.cidade)].filter(Boolean))].sort().map((c) => `<option value="${esc(c)}">`).join('');
+}
+function abrirEsc(iso, r) {
+  escEditId = r?.id || null;
+  const reg = $('#es-regiao'); reg.innerHTML = '<option value="">—</option>' + REGIOES.map((x) => `<option>${esc(x)}</option>`).join('');
+  $('#es-motivo').innerHTML = '<option value="">Escolha…</option>' + motivos.filter((m) => m.ativo || m.codigo === r?.motivo).map((m) => `<option value="${esc(m.codigo)}">${esc(m.codigo)} — ${esc(m.nome)}</option>`).join('');
+  $('#es-data').value = r?.data || iso; $('#es-tipo').value = r?.tipo || 'visita';
+  reg.value = r?.regiao || ''; $('#es-cidade').value = r?.cidade || ''; $('#es-loja').value = r?.loja || '';
+  $('#es-motivo').value = r?.motivo || ''; $('#es-acomp').value = r?.acompanhante || ''; $('#es-obs').value = r?.obs || '';
+  $('#esc-titulo').textContent = r ? 'Editar dia' : 'Planejar visita';
+  $('#es-del').classList.toggle('hide', !r); $('#es-msg').innerHTML = '';
+  aplicarTipoEsc(); $('#dlg-esc').classList.remove('hide');
+}
+function aplicarTipoEsc() { $('#es-campos').classList.toggle('hide', $('#es-tipo').value === 'folga'); }
+function aoClicarEsc(e) {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.escAdd) abrirEsc(b.dataset.escAdd, null);
+  else if (b.dataset.escEd) abrirEsc(null, escala.find((r) => r.id === b.dataset.escEd));
+  else if (b.dataset.escLan) {
+    const r = escala.find((x) => x.id === b.dataset.escLan); if (!r) return;
+    novoFormulario();
+    $('#f-data').value = r.data; $('#f-loja').value = r.loja || ''; $('#f-cidade').value = r.cidade || '';
+    $('#f-motivo').value = r.motivo || ''; $('#f-acomp').value = r.acompanhante || '';
+    abrirAba('lancar');
+  }
+}
+async function salvarEsc(e) {
+  e.preventDefault();
+  const out = $('#es-msg'), tipo = $('#es-tipo').value, data = $('#es-data').value;
+  const p = { data, tipo, regiao: null, cidade: null, loja: null, motivo: null, acompanhante: null, obs: $('#es-obs').value.trim() || null };
+  const erros = [];
+  if (!data) erros.push('Informe a data.');
+  if (tipo === 'visita') {
+    p.regiao = $('#es-regiao').value || null; p.cidade = $('#es-cidade').value.trim() || null;
+    const l = $('#es-loja').value, ach = clientes.find((c) => normN(c.nome) === normN(l));
+    const antiga = escEditId ? escala.find((r) => r.id === escEditId)?.loja : null;
+    if (!l.trim()) erros.push('Escolha a loja / cliente.');
+    else if (ach && ach.ativo) p.loja = ach.nome;
+    else if (antiga && normN(antiga) === normN(l)) p.loja = antiga;
+    else erros.push('Cliente não encontrado na lista. Escolha um da lista ao digitar.');
+    p.motivo = $('#es-motivo').value || null; if (!p.motivo) erros.push('Escolha o motivo.');
+    p.acompanhante = $('#es-acomp').value.trim() || null;
+  }
+  if (erros.length) { msg(out, 'erro', erros); return; }
+  const btn = $('#es-ok'); btn.disabled = true;
+  const r = escEditId ? await sb.from('escala').update(p).eq('id', escEditId).select() : await sb.from('escala').insert({ ...p, user_id: escPessoa }).select();
+  btn.disabled = false;
+  if (r.error) { msg(out, 'erro', 'Não salvou: ' + r.error.message); return; }
+  if (!r.data?.length) { msg(out, 'erro', 'Nada foi alterado (sem permissão?).'); return; }
+  $('#dlg-esc').classList.add('hide');
+  await carregar();
+}
+async function excluirEsc() {
+  if (!escEditId || !window.confirm('Excluir este dia da escala?')) return;
+  const { error } = await sb.from('escala').delete().eq('id', escEditId);
+  if (error) { msg($('#es-msg'), 'erro', 'Não excluiu: ' + error.message); return; }
+  $('#dlg-esc').classList.add('hide');
+  await carregar();
 }
 
 // ---------- ranking (diretoria e administrador) ----------
