@@ -25,6 +25,7 @@ const AVISO_VALOR = 2000;  // acima disto o app pede para conferir
 const MAX_VALOR = 20000;   // acima disto o app e o banco recusam
 const CUSTOS = { comb: 'Combustível', ped: 'Pedágio', app: 'Carro de aplicativo', onibus: 'Ônibus', alim: 'Alimentação', hosp: 'Hospedagem', outros: 'Outros', ac_alim: 'Acomp. alimentação', ac_hosp: 'Acomp. hospedagem', ac_outros: 'Acomp. outros' };
 const ids = { comb: '#f-comb', ped: '#f-ped', app: '#f-app', onibus: '#f-onibus', alim: '#f-alim', hosp: '#f-hosp', outros: '#f-outros', ac_alim: '#f-ac-alim', ac_hosp: '#f-ac-hosp', ac_outros: '#f-ac-outros' };
+const SEM_FOTO = ['alim', 'ac_alim']; // alimentação: diária fixa, foto opcional
 const FOTOS = [['saida', '#f-foto-saida', '#st-foto-saida', 'foto_km_saida'], ['chegada', '#f-foto-chegada', '#st-foto-chegada', 'foto_km_chegada']];
 
 // ---------- estado ----------
@@ -242,7 +243,7 @@ function atualizarHintsFotos() {
   for (const [k, sel] of Object.entries(ids)) {
     const tem = num($(sel).value) > 0;
     $('#ff-' + k).classList.toggle('hide', !tem);
-    $('#sf-' + k).textContent = !tem ? '' : ($('#ff-' + k).files[0] ? 'Foto selecionada ✓' : (editFotos.custo[k] ? 'Foto já enviada ✓ (escolha outra para trocar)' : 'Foto do comprovante obrigatória'));
+    $('#sf-' + k).textContent = !tem ? '' : ($('#ff-' + k).files[0] ? 'Foto selecionada ✓' : (editFotos.custo[k] ? 'Foto já enviada ✓ (escolha outra para trocar)' : (SEM_FOTO.includes(k) ? 'Foto opcional' : 'Foto do comprovante obrigatória')));
   }
 }
 function novoFormulario() {
@@ -329,7 +330,7 @@ function checar(p, parcial = false) {
       if (!$('#f-foto-chegada').files[0] && !editFotos.chegada) erros.push('Tire a foto do hodômetro de chegada.');
     } else if (total > 0) avisos.push('Há custo lançado sem KM.');
   }
-  for (const k of Object.keys(ids)) if (p[k] > 0 && !$('#ff-' + k).files[0] && !editFotos.custo[k]) erros.push(`${CUSTOS[k]}: tire a foto do comprovante.`);
+  for (const k of Object.keys(ids)) if (!SEM_FOTO.includes(k) && p[k] > 0 && !$('#ff-' + k).files[0] && !editFotos.custo[k]) erros.push(`${CUSTOS[k]}: tire a foto do comprovante.`);
   if (!p.acompanhante && (p.ac_alim || p.ac_hosp || p.ac_outros)) avisos.push('Há custo de acompanhante, mas o nome dele está vazio.');
   return { erros, avisos };
 }
