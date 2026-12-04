@@ -159,10 +159,16 @@ table.rk td.obsr{white-space:normal;min-width:110px;font-size:12px;color:#4A5768
 @media print{
   #v-rank{page:rk;background:#DEE9F4}
   #v-rank .card.noprint{display:none!important}
-  .rk-grid{grid-template-columns:minmax(0,1fr) 235px;gap:8px}
-  .rk-kpis{grid-template-columns:repeat(5,1fr);gap:6px}.rkpi{padding:6px 10px}.rkpi .kv{font-size:20px}
-  table.rk td{padding:3px 5px;font-size:10px}table.rk th{font-size:8.5px}.rk-t{font-size:18px}
-  .rkpi,.card{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .rbar i,.hb .ht i,.cols .col i,.chip,.rk-alert{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #v-rank .card{break-inside:auto}
+  .rk-side .card{break-inside:avoid}
+  .rk-grid{grid-template-columns:minmax(0,1fr) 225px;gap:8px}
+  .rk-kpis{grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:6px}.rkpi{padding:5px 9px}.rkpi .kv{font-size:18px}.rkpi .kd{font-size:9px}
+  .rk-head{margin-bottom:5px;padding-bottom:3px}.rk-t{font-size:17px}
+  table.rk tr{break-inside:avoid}
+  table.rk td{padding:2px 4px;font-size:9px}table.rk th{font-size:8px;padding:3px 4px}
+  table.rk .sub{display:inline;margin-left:5px;font-size:8px}
+  table.rk .chip{padding:0 6px;font-size:8px}.rbar{height:9px}.bw{min-width:80px}
+  table.rk td.obsr{font-size:8.5px;min-width:90px}
+  .rkpi,.card,.rbar i,.hb .ht i,.cols .col i,.chip,.rk-alert{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 @media screen and (min-width:1000px){main:has(#v-rank:not(.hide)){max-width:1280px}}
