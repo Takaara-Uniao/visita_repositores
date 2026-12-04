@@ -96,7 +96,7 @@ tr.tot td{border-top:2px solid var(--bd);background:#f4f8f4}
   .printonly{display:block!important}
   body{background:#fff;font-size:12px}main{padding:0;max-width:none}
   section.hide{display:none!important}
-  #v-rank .card:first-child{display:none!important}
+  #v-rank > .card:first-child{display:none!important}
   .card,.kpi{break-inside:avoid;box-shadow:none}
 }
 
@@ -131,3 +131,38 @@ table.esc tr.hoje td{background:var(--sel)}table.esc tr.hoje td:first-child{box-
 table.esc tr.folga .chip.dia{background:#8E1713;color:#fff}
 .acts2{display:flex;gap:6px}.acts2 button{border:1px solid var(--bd);background:var(--card);border-radius:8px;padding:4px 10px;font-size:13px;color:var(--verde-esc)}
 @media print{table.esc{font-size:10px}.noprint2{display:none!important}}
+
+/* ---- Ranking (visão Diretoria) ---- */
+.rk-head{margin:0 0 8px;border-bottom:3px solid var(--verde);padding-bottom:6px}
+.rk-s{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--verde-esc);font-weight:600}
+.rk-t{font-size:22px;color:var(--verde-esc);margin:0}
+.rk-kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:12px}
+@media(max-width:900px){.rk-kpis{grid-template-columns:1fr 1fr}}
+.rkpi{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:10px 14px}
+.rkpi .kl{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);font-weight:600}
+.rkpi .kv{font-size:26px;font-weight:700;margin-top:2px;line-height:1.15}.rkpi .kd{font-size:11px;color:var(--mut)}
+.rkpi.g .kv{color:#0A7238}.rkpi.a .kv{color:#A06E00}.rkpi.r .kv{color:#8E1713}
+.rk-grid{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:12px;align-items:start}
+@media(max-width:900px){.rk-grid{grid-template-columns:1fr}}
+.rk-side{display:flex;flex-direction:column;gap:12px}.rk-side h3{margin:0 0 8px;font-size:14px}
+table.rk{width:100%}table.rk td{white-space:nowrap;vertical-align:middle;padding:7px 5px}table.rk th{font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--mut)}
+table.rk .n{text-align:right}table.rk .mut,.rk .mut{color:#9AA3AE}table.rk .sub{font-size:11px;color:var(--mut)}
+table.rk td.obsr{white-space:normal;min-width:110px;font-size:12px;color:#4A5768}
+.bw{display:flex;align-items:center;gap:6px;min-width:110px}.bw b{width:20px;text-align:right}
+.rbar{flex:1;height:13px;background:#E3EAF3;border-radius:999px}.rbar i{display:block;height:100%;background:var(--verde);border-radius:999px}
+.hb{display:grid;grid-template-columns:128px 1fr 24px;gap:6px;align-items:center;margin:5px 0;font-size:12px}
+.hb .ht{background:#E3EAF3;height:9px;border-radius:999px}.hb .ht i{display:block;height:100%;background:#154A94;border-radius:999px}.hb .ht i.pr{background:#8E1713}.hb .hv{font-weight:700;text-align:right}
+.rk-alert{background:#FBE3E1;border:1px solid #F0C4C0;color:#8E1713;border-radius:10px;padding:6px 9px;font-size:12px;margin-top:8px}
+.cols{display:flex;gap:6px;align-items:flex-end;height:110px}.cols .col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+.cols .col i{display:block;width:100%;background:var(--verde);border-radius:6px 6px 0 0;min-height:2px}.cols .cv{font-size:11px;font-weight:700}.cols .cl{font-size:11px;color:var(--mut);margin-top:2px}
+@page rk{size:A4 landscape;margin:8mm}
+@media print{
+  #v-rank{page:rk;background:#DEE9F4}
+  #v-rank .card.noprint{display:none!important}
+  .rk-grid{grid-template-columns:minmax(0,1fr) 235px;gap:8px}
+  .rk-kpis{grid-template-columns:repeat(5,1fr);gap:6px}.rkpi{padding:6px 10px}.rkpi .kv{font-size:20px}
+  table.rk td{padding:3px 5px;font-size:10px}table.rk th{font-size:8.5px}.rk-t{font-size:18px}
+  .rkpi,.card{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .rbar i,.hb .ht i,.cols .col i,.chip,.rk-alert{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+@media screen and (min-width:1000px){main:has(#v-rank:not(.hide)){max-width:1280px}}

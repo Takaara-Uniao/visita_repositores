@@ -28,6 +28,8 @@ const MAX_VALOR = 20000;   // acima disto o app e o banco recusam
 const CUSTOS = { comb: 'Combustível', ped: 'Pedágio', app: 'Carro de aplicativo', onibus: 'Ônibus', alim: 'Alimentação', hosp: 'Hospedagem', outros: 'Outros', ac_alim: 'Acomp. alimentação', ac_hosp: 'Acomp. hospedagem', ac_outros: 'Acomp. outros' };
 const ids = { comb: '#f-comb', ped: '#f-ped', app: '#f-app', onibus: '#f-onibus', alim: '#f-alim', hosp: '#f-hosp', outros: '#f-outros', ac_alim: '#f-ac-alim', ac_hosp: '#f-ac-hosp', ac_outros: '#f-ac-outros' };
 const SEM_FOTO = ['alim', 'ac_alim']; // alimentação: diária fixa, foto opcional
+const pedSemParar = () => num($('#f-ped').value) > 0 && $('#f-ped-forma').value === 'semparar'; // pedágio na tag da empresa: sem comprovante
+const semFoto = (k) => SEM_FOTO.includes(k) || (k === 'ped' && pedSemParar());
 const FOTOS = [['saida', '#f-foto-saida', '#st-foto-saida', 'foto_km_saida'], ['chegada', '#f-foto-chegada', '#st-foto-chegada', 'foto_km_chegada']];
 
 // ---------- estado ----------
@@ -269,9 +271,12 @@ function atualizarHintsFotos() {
   for (const [k, inp, st] of FOTOS) $(st).textContent = $(inp).files[0] ? 'Foto selecionada ✓' : (editFotos[k] ? 'Foto já enviada ✓ (escolha outra para trocar)' : '');
   for (const [k, sel] of Object.entries(ids)) {
     const tem = num($(sel).value) > 0;
-    $('#ff-' + k).classList.toggle('hide', !tem);
-    $('#sf-' + k).textContent = !tem ? '' : ($('#ff-' + k).files[0] ? 'Foto selecionada ✓' : (editFotos.custo[k] ? 'Foto já enviada ✓ (escolha outra para trocar)' : (SEM_FOTO.includes(k) ? 'Foto opcional' : 'Foto do comprovante obrigatória')));
+    const sf = k === 'ped' && pedSemParar();
+    $('#ff-' + k).classList.toggle('hide', !tem || sf);
+    $('#sf-' + k).textContent = !tem ? '' : sf ? 'Sem Parar: não precisa de foto (a diretoria confere na fatura)' : ($('#ff-' + k).files[0] ? 'Foto selecionada ✓' : (editFotos.custo[k] ? 'Foto já enviada ✓ (escolha outra para trocar)' : (SEM_FOTO.includes(k) ? 'Foto opcional' : 'Foto do comprovante obrigatória')));
   }
+  $('#f-ped-forma').classList.toggle('hide', !(num($('#f-ped').value) > 0));
+  $('#onibus-hint').textContent = num($('#f-onibus').value) > 0 ? 'A passagem é o comprovante. O pedágio do ônibus já está no valor dela: não lance pedágio separado.' : '';
 }
 function novoFormulario() {
   editandoId = null; editandoAberta = false; ultimoKm = null; avisosVistos = ''; editFotos = { saida: null, chegada: null, nota: null, custo: {} };
@@ -323,6 +328,7 @@ function lerForm() {
     criticidade: $('#f-crit').value || null,
   };
   for (const [k, sel] of Object.entries(ids)) p[k] = Math.round(num($(sel).value) * 100) / 100;
+  p.ped_forma = p.ped > 0 ? ($('#f-ped-forma').value || 'semparar') : null;
   if (ehTerceiro()) { p.km_saida = null; p.km_chegada = null; }
   return p;
 }
@@ -365,7 +371,7 @@ function checar(p, parcial = false) {
       if (!$('#f-foto-chegada').files[0] && !editFotos.chegada) erros.push('Tire a foto do hodômetro de chegada.');
     } else if (total > 0) avisos.push('Há custo lançado sem KM.');
   }
-  for (const k of Object.keys(ids)) if (!SEM_FOTO.includes(k) && p[k] > 0 && !$('#ff-' + k).files[0] && !editFotos.custo[k]) erros.push(`${CUSTOS[k]}: tire a foto do comprovante.`);
+  for (const k of Object.keys(ids)) if (!semFoto(k) && p[k] > 0 && !$('#ff-' + k).files[0] && !editFotos.custo[k]) erros.push(`${CUSTOS[k]}: tire a foto do comprovante.`);
   if (!p.acompanhante && (p.ac_alim || p.ac_hosp || p.ac_outros)) avisos.push('Há custo de acompanhante, mas o nome dele está vazio.');
   return { erros, avisos };
 }
@@ -389,7 +395,7 @@ async function salvar(e, parcial = false) {
     const fotos = { foto_km_saida: terc ? null : editFotos.saida, foto_km_chegada: terc ? null : editFotos.chegada, foto_nota: editFotos.nota };
     for (const k of Object.keys(ids)) {
       const f = $('#ff-' + k).files[0];
-      fotos['foto_' + k] = p[k] > 0 ? (f ? await enviarFoto(f) : editFotos.custo[k] || null) : null;
+      fotos['foto_' + k] = p[k] > 0 && !(k === 'ped' && pedSemParar()) ? (f ? await enviarFoto(f) : editFotos.custo[k] || null) : null;
     }
     for (const [k, inp, , col] of FOTOS) {
       const f = $(inp).files[0];
@@ -424,6 +430,7 @@ function editar(id) {
   $('#f-veiculo').value = l.veiculo ?? ''; $('#f-kmsaida').value = l.km_saida ?? ''; $('#f-kmchegada').value = l.km_chegada ?? '';
   for (const [k, sel] of Object.entries(ids)) $(sel).value = Number(l[k]) ? l[k] : '';
   $('#f-obs').value = l.obs ?? ''; $('#f-crit').value = l.criticidade ?? '';
+  $('#f-ped-forma').value = l.ped_forma || (Number(l.ped) > 0 && !l.foto_ped ? 'semparar' : (l.foto_ped ? 'dinheiro' : 'semparar'));
   $('#f-titulo').textContent = editandoAberta ? 'Finalizar viagem' : 'Editar visita';
   $('#f-salvar').textContent = editandoAberta ? 'Finalizar e salvar' : 'Salvar alterações';
   $('#f-cancelar').classList.remove('hide');
@@ -572,13 +579,18 @@ async function excluirEsc() {
 // ---------- ranking (diretoria e administrador) ----------
 let rankLinhas = [];
 const CRIT_PESO = { Alto: 3, Médio: 2, Baixo: 1 };
-function calcRank() {
+const MOT_CURTO = { M1: 'Mercadoria', M2: 'Logística', M3: 'Funcionário', M4: 'Rotina', M5: 'Treinamento', M6: 'Contratação', M7: 'Ação comercial', M8: 'Especial', M9: 'Auditoria', M10: 'Novos clientes', M11: 'Documentos' };
+const MES_CURTO = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+function rankFiltro() {
   const de = $('#k-de').value, ate = $('#k-ate').value, q = $('#k-busca').value.trim().toLowerCase();
+  return linhas.filter((x) => (!de || x.data >= de) && (!ate || x.data <= ate) && (!q || x.loja.toLowerCase().includes(q)));
+}
+function calcRank() {
   const g = new Map();
-  for (const l of linhas.filter((x) => (!de || x.data >= de) && (!ate || x.data <= ate) && (!q || x.loja.toLowerCase().includes(q)))) {
+  for (const l of rankFiltro()) {
     const k = normN(l.loja); let a = g.get(k);
-    if (!a) { a = { loja: l.loja, cidade: l.cidade || '', vis: 0, prob: 0, mot: new Map(), ult: '', crit: '', obs: '', critData: '' }; g.set(k, a); }
-    a.vis++; if (PROBLEMA.includes(l.motivo)) a.prob++;
+    if (!a) { a = { loja: l.loja, cidade: l.cidade || '', vis: 0, prob: 0, custo: 0, mot: new Map(), ult: '', crit: '', obs: '', critData: '' }; g.set(k, a); }
+    a.vis++; a.custo += Number(l.total) || 0; if (PROBLEMA.includes(l.motivo)) a.prob++;
     a.mot.set(l.motivo, (a.mot.get(l.motivo) || 0) + 1);
     if (l.data > a.ult) { a.ult = l.data; if (l.cidade) a.cidade = l.cidade; }
     if (l.criticidade && l.data >= a.critData) { a.critData = l.data; a.crit = l.criticidade; a.obs = l.obs || ''; }
@@ -591,16 +603,38 @@ function calcRank() {
 function renderRank() {
   if (!verRanking()) return;
   rankLinhas = calcRank();
-  const nomeM = (c) => (motivos.find((m) => m.codigo === c)?.nome || '');
-  const cls = { Alto: 'red', Médio: 'amb', Baixo: 'grn' };
-  $('#k-tabela').innerHTML = '<tr><th>#</th><th>Loja / Cliente</th><th>Cidade</th><th class="n">Visitas</th><th class="n">Por problema</th><th>Motivo mais frequente</th><th>Última visita</th><th>Criticidade</th><th>Observação</th></tr>' +
-    (rankLinhas.map((a, i) => `<tr><td>${i + 1}</td><td><b>${esc(a.loja)}</b></td><td>${esc(a.cidade)}</td><td class="n">${a.vis}</td><td class="n">${a.prob}</td><td><span class="tag">${esc(a.motTop)}</span> ${esc(nomeM(a.motTop))}</td><td>${fmtData(a.ult)}</td><td class="${cls[a.crit] || ''}">${esc(a.crit || '—')}</td><td>${esc(a.obs)}</td></tr>`).join('') || '<tr><td colspan="9" class="hint">Nenhuma visita no período.</td></tr>');
-  $('#k-total').textContent = rankLinhas.length + ' lojas · ' + rankLinhas.reduce((s, a) => s + a.vis, 0) + ' visitas';
+  const fl = rankFiltro();
+  const nomeM = (c) => (motivos.find((m) => m.codigo === c)?.nome || c);
+  const cls = { Alto: 'd', Médio: 'w', Baixo: 's' };
+  const tv = fl.length, tp = fl.filter((l) => PROBLEMA.includes(l.motivo)).length, tc = fl.reduce((s, l) => s + (Number(l.total) || 0), 0);
+  const meses = new Map(); for (const l of fl) meses.set(l.data.slice(0, 7), (meses.get(l.data.slice(0, 7)) || 0) + 1);
+  const altos = rankLinhas.filter((a) => a.crit === 'Alto').length;
+  const kpi = (c, l, v, d) => `<div class="rkpi ${c}"><div class="kl">${l}</div><div class="kv">${v}</div><div class="kd">${d}</div></div>`;
+  $('#k-kpis').innerHTML = kpi('g', 'Visitas realizadas', tv, `em ${rankLinhas.length} loja${rankLinhas.length === 1 ? '' : 's'} / clientes`)
+    + kpi('', 'Média por mês', meses.size ? (tv / meses.size).toFixed(0) : '0', `visitas (${meses.size} ${meses.size === 1 ? 'mês' : 'meses'})`)
+    + kpi('r', 'Visitas por problema', tp, `${tv ? Math.round((tp / tv) * 100) : 0}% do total (M1 + M2 + M3)`)
+    + kpi('a', 'Lojas com criticidade alta', altos, 'marcada na visita mais recente')
+    + kpi('', 'Custo das visitas', brl(tc), `${brl(tv ? tc / tv : 0)} por visita`);
+  const maxV = Math.max(1, ...rankLinhas.map((a) => a.vis));
+  $('#k-tabela').innerHTML = '<tr><th>#</th><th>Loja / Cliente</th><th class="kbar">Visitas</th><th class="n">Por problema</th><th>Motivo mais frequente</th><th>Última visita</th><th class="n">Custo/visita</th><th>Criticidade</th><th>Observação</th></tr>' +
+    (rankLinhas.map((a, i) => `<tr><td class="mut">${i + 1}</td><td><b>${esc(a.loja)}</b><div class="sub">${esc(a.cidade)}</div></td>
+      <td><div class="bw"><div class="rbar"><i style="width:${Math.round((a.vis / maxV) * 100)}%"></i></div><b>${a.vis}</b></div></td>
+      <td class="n ${a.prob ? '' : 'mut'}">${a.prob}</td><td><span class="chip i">${esc(a.motTop)}</span> ${esc(MOT_CURTO[a.motTop] || nomeM(a.motTop))}</td><td>${fmtData(a.ult)}</td>
+      <td class="n">${brl(a.vis ? a.custo / a.vis : 0)}</td><td>${a.crit ? `<span class="chip ${cls[a.crit]}">${esc(a.crit)}</span>` : '<span class="mut">—</span>'}</td><td class="obsr">${esc(a.obs)}</td></tr>`).join('') || '<tr><td colspan="9" class="hint">Nenhuma visita no período.</td></tr>');
+  const pm = new Map(); for (const l of fl) pm.set(l.motivo, (pm.get(l.motivo) || 0) + 1);
+  const ordm = [...pm.entries()].sort((x, y) => y[1] - x[1]); const mx = ordm[0]?.[1] || 1;
+  $('#k-motivos').innerHTML = ordm.map(([m, c]) => `<div class="hb"><span class="hl"><b>${esc(m)}</b> ${esc(nomeM(m))}</span><div class="ht"><i class="${PROBLEMA.includes(m) ? 'pr' : ''}" style="width:${Math.round((c / mx) * 100)}%"></i></div><span class="hv">${c}</span></div>`).join('') || '<p class="hint">Sem dados.</p>';
+  $('#k-prob-aviso').textContent = `Em vermelho: motivos de problema (M1, M2, M3) — ${tp} visita${tp === 1 ? '' : 's'}.`;
+  const ks = [...meses.keys()].sort(); const mm = Math.max(1, ...meses.values());
+  $('#k-meses').innerHTML = ks.map((k) => `<div class="col"><span class="cv">${meses.get(k)}</span><i style="height:${Math.round((meses.get(k) / mm) * 100)}%"></i><span class="cl">${MES_CURTO[Number(k.slice(5)) - 1]}</span></div>`).join('') || '<p class="hint">Sem dados.</p>';
+  const per = $('#k-de').value || $('#k-ate').value ? ' · período filtrado' : '';
+  $('#k-total').textContent = rankLinhas.length + ' lojas · ' + tv + ' visitas' + per;
 }
 function baixarRankCsv() {
+  const dec = (n) => String(Number(n || 0).toFixed(2)).replace('.', ',');
   const cel = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-  const cab = ['Posição', 'Loja / Cliente', 'Cidade', 'Total de visitas', 'Visitas por problema (M1+M2+M3)', 'Motivo mais frequente', 'Última visita', 'Criticidade', 'Observação'];
-  const rows = rankLinhas.map((a, i) => [i + 1, a.loja, a.cidade, a.vis, a.prob, a.motTop, fmtData(a.ult), a.crit, a.obs].map(cel).join(';'));
+  const cab = ['Posição', 'Loja / Cliente', 'Cidade', 'Total de visitas', 'Visitas por problema (M1+M2+M3)', 'Motivo mais frequente', 'Última visita', 'Custo por visita', 'Criticidade', 'Observação'];
+  const rows = rankLinhas.map((a, i) => [i + 1, a.loja, a.cidade, a.vis, a.prob, a.motTop, fmtData(a.ult), dec(a.vis ? a.custo / a.vis : 0), a.crit, a.obs].map(cel).join(';'));
   const blob = new Blob(['﻿' + [cab.map(cel).join(';'), ...rows].join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'ranking-lojas.csv'; a.click(); URL.revokeObjectURL(a.href);
 }
@@ -627,10 +661,10 @@ function renderTodos() {
     f.map((l) => `<tr><td>${fmtData(l.data)}</td><td>${esc(nomeDe(l.user_id))}</td><td>${esc(l.loja)}</td><td><span class="tag">${esc(l.motivo)}</span></td><td class="n">${aberta(l) ? 'em andamento' : l.km ? milhar(l.km) : '—'}</td><td class="n">${brl(Number(l.ac_alim) + Number(l.ac_hosp) + Number(l.ac_outros))}</td><td class="n">${brl(l.total)}</td><td>${fotosVisita(l).length ? `<button type="button" class="linkbtn" data-ft="v:${l.id}">Ver</button>` : '—'}</td></tr>`).join('');
 }
 function baixarCsv() {
-  const cab = ['Data', 'Pessoa', 'Cidade', 'Loja', 'Motivo', 'Acompanhante', 'Veiculo', 'KM saida', 'KM chegada', 'KM', 'Combustivel', 'Pedagio', 'Carro de aplicativo', 'Onibus', 'Alimentacao', 'Hospedagem', 'Outros', 'Acomp alimentacao', 'Acomp hospedagem', 'Acomp outros', 'Total', 'Obs'];
+  const cab = ['Data', 'Pessoa', 'Cidade', 'Loja', 'Motivo', 'Acompanhante', 'Veiculo', 'KM saida', 'KM chegada', 'KM', 'Combustivel', 'Pedagio', 'Forma do pedagio', 'Carro de aplicativo', 'Onibus', 'Alimentacao', 'Hospedagem', 'Outros', 'Acomp alimentacao', 'Acomp hospedagem', 'Acomp outros', 'Total', 'Obs'];
   const cel = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
   const dec = (n) => String(Number(n || 0).toFixed(2)).replace('.', ',');
-  const linhasCsv = filtrados().map((l) => [fmtData(l.data), nomeDe(l.user_id), l.cidade, l.loja, l.motivo, l.acompanhante, l.veiculo, l.km_saida, l.km_chegada, l.km, dec(l.comb), dec(l.ped), dec(l.app), dec(l.onibus), dec(l.alim), dec(l.hosp), dec(l.outros), dec(l.ac_alim), dec(l.ac_hosp), dec(l.ac_outros), dec(l.total), l.obs].map(cel).join(';'));
+  const linhasCsv = filtrados().map((l) => [fmtData(l.data), nomeDe(l.user_id), l.cidade, l.loja, l.motivo, l.acompanhante, l.veiculo, l.km_saida, l.km_chegada, l.km, dec(l.comb), dec(l.ped), l.ped_forma === 'semparar' ? 'Sem Parar' : l.ped_forma === 'dinheiro' ? 'Dinheiro/cartão' : '', dec(l.app), dec(l.onibus), dec(l.alim), dec(l.hosp), dec(l.outros), dec(l.ac_alim), dec(l.ac_hosp), dec(l.ac_outros), dec(l.total), l.obs].map(cel).join(';'));
   const blob = new Blob(['﻿' + [cab.map(cel).join(';'), ...linhasCsv].join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = `visitas_${hoje()}.csv`; a.click();
