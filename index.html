@@ -71,7 +71,10 @@
         <div id="bloco-acomp">
           <label>Foi com alguém? Marque quem foi junto</label>
           <div id="f-acomp-lista" class="chks"></div>
-          <div class="hint">Cada acompanhante lança os próprios gastos (alimentação, hospedagem…). Você lança só os seus. Se não marcar ninguém, a visita é sua sozinha.</div>
+          <div class="hint">Quem tem cadastro lança os próprios gastos (alimentação, hospedagem…). Você lança só os seus.</div>
+          <label for="f-acomp-livre">Acompanhante sem cadastro (digite o nome)</label>
+          <input id="f-acomp-livre" autocomplete="off" placeholder="Só se a pessoa não tem login no app">
+          <div class="hint">Quem não tem cadastro não consegue lançar: você lança os gastos dele logo abaixo. Se não marcar ninguém, a visita é sua sozinha.</div>
         </div>
 
         <div id="bloco-veic">
@@ -107,7 +110,7 @@
         </div>
 
         <div id="bloco-ac-legado" class="hide">
-        <h3>Custos do acompanhante (lançamento antigo)</h3>
+        <h3>Gastos do acompanhante sem cadastro (você lança)</h3>
         <div class="g3">
           <div><label for="f-ac-alim">Alimentação</label><input id="f-ac-alim" class="v" type="number" inputmode="decimal" step="0.01" min="0"><input id="ff-ac_alim" class="ff hide" type="file" accept="image/*" capture="environment"><div class="hint" id="sf-ac_alim"></div></div>
           <div><label for="f-ac-hosp">Hospedagem</label><input id="f-ac-hosp" class="v" type="number" inputmode="decimal" step="0.01" min="0"><input id="ff-ac_hosp" class="ff hide" type="file" accept="image/*" capture="environment"><div class="hint" id="sf-ac_hosp"></div></div>

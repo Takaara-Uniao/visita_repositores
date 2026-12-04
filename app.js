@@ -195,6 +195,8 @@ function ligarEventos() {
   $('#eq-lojas').addEventListener('click', (e) => { const b = e.target.closest('[data-eq-rm]'); if (b) { eqLojas.splice(Number(b.dataset.eqRm), 1); renderEqLojas(); } });
   $('#eq-del').addEventListener('click', () => salvarEq(null, true));
   $('#eq-cancelar').addEventListener('click', () => $('#dlg-eq').classList.add('hide'));
+  $('#f-acomp-livre').addEventListener('input', atualizarAcLivre);
+  ['#f-ac-alim', '#f-ac-hosp', '#f-ac-outros'].forEach((s) => $(s).addEventListener('input', atualizarAcLivre));
   $('#f-acomp-lista').addEventListener('change', (e) => { const c = e.target.closest('[data-ac]'); if (!c) return; if (c.checked) acSel.add(c.dataset.ac); else acSel.delete(c.dataset.ac); renderAcompLista(); });
   $('#e-ant').addEventListener('click', () => mudaMes(-1));
   $('#e-prox').addEventListener('click', () => mudaMes(1));
@@ -325,10 +327,13 @@ function aplicarModoForm(l) {
   const comp = !!l?.origem_id; modoAcomp = comp;
   for (const s of ['#bloco-veic', '#cx-comb', '#cx-ped', '#bloco-acomp', '#bloco-crit']) $(s).classList.toggle('hide', comp);
   for (const s of ['#f-data', '#f-motivo', '#f-loja', '#f-cidade']) $(s).disabled = comp;
-  const legado = !!l && !comp && (Number(l.ac_alim) > 0 || Number(l.ac_hosp) > 0 || Number(l.ac_outros) > 0);
-  $('#bloco-ac-legado').classList.toggle('hide', !legado);
+  atualizarAcLivre();
   const info = $('#f-modo-ac'); info.classList.toggle('hide', !comp);
   info.textContent = comp ? `Visita com ${l.acompanhante || 'um colega'}${l.ac_pendente ? ' — falta lançar os gastos' : ''}. Lance só os gastos de quem acompanhou; data, loja e carro são da visita de quem lançou.${l.user_id !== user.id ? ' (Lançando por ' + nomeDe(l.user_id) + ')' : ''}` : '';
+}
+function atualizarAcLivre() {
+  const tem = !modoAcomp && ($('#f-acomp-livre').value.trim() !== '' || ['#f-ac-alim', '#f-ac-hosp', '#f-ac-outros'].some((s) => num($(s).value) > 0));
+  $('#bloco-ac-legado').classList.toggle('hide', !tem);
 }
 function renderAcompLista() {
   const box = $('#f-acomp-lista');
@@ -365,7 +370,8 @@ function lerForm() {
     loja: clientes.find((c) => normN(c.nome) === normN($('#f-loja').value))?.nome || $('#f-loja').value.trim(),
     cidade: $('#f-cidade').value.trim() || null,
     motivo: $('#f-motivo').value,
-    acompanhante: modoAcomp ? (linhas.find((x) => x.id === editandoId)?.acompanhante ?? null) : (colegas.filter((c) => acSel.has(c.id)).map((c) => c.nome).join(', ') || acLegado || null),
+    acompanhante: modoAcomp ? (linhas.find((x) => x.id === editandoId)?.acompanhante ?? null) : ([...colegas.filter((c) => acSel.has(c.id)).map((c) => c.nome), $('#f-acomp-livre').value.trim()].filter(Boolean).join(', ') || null),
+    acomp_externo: modoAcomp ? null : ($('#f-acomp-livre').value.trim() || null),
     veiculo: $('#f-veiculo').value || null,
     km_saida: intOuNulo($('#f-kmsaida').value),
     km_chegada: intOuNulo($('#f-kmchegada').value),
@@ -375,6 +381,7 @@ function lerForm() {
   for (const [k, sel] of Object.entries(ids)) p[k] = Math.round(num($(sel).value) * 100) / 100;
   p.ped_forma = p.ped > 0 ? ($('#f-ped-forma').value || 'semparar') : null;
   if (ehTerceiro()) { p.km_saida = null; p.km_chegada = null; }
+  if (!p.acomp_externo) { p.ac_alim = 0; p.ac_hosp = 0; p.ac_outros = 0; }
   if (modoAcomp) { p.veiculo = null; p.km_saida = null; p.km_chegada = null; p.comb = 0; p.ped = 0; p.ped_forma = null; p.criticidade = null; p.ac_pendente = false; }
   return p;
 }
@@ -417,6 +424,7 @@ function checar(p, parcial = false) {
       if (!$('#f-foto-chegada').files[0] && !editFotos.chegada) erros.push('Tire a foto do hodômetro de chegada.');
     } else if (total > 0) avisos.push('Há custo lançado sem KM.');
   }
+  if (!modoAcomp && !p.acomp_externo && ['#f-ac-alim', '#f-ac-hosp', '#f-ac-outros'].some((s) => num($(s).value) > 0)) erros.push('Há gasto de acompanhante, mas o nome dele está vazio.');
   for (const k of Object.keys(ids)) if (!semFoto(k) && p[k] > 0 && !$('#ff-' + k).files[0] && !editFotos.custo[k]) erros.push(`${CUSTOS[k]}: tire a foto do comprovante.`);
   return { erros, avisos };
 }
@@ -480,12 +488,13 @@ async function editar(id) {
   preencherSelects(l.motivo, l.veiculo ?? '');
   $('#f-data').value = l.data; $('#f-loja').value = l.loja; $('#f-cidade').value = l.cidade ?? '';
   $('#f-motivo').value = l.motivo;
-  acSel = new Set(acs.map((a) => a.user_id)); acFixos = new Set(acs.filter((a) => !a.pendente).map((a) => a.user_id)); acLegado = acs.length ? null : (l.acompanhante || null);
+  acSel = new Set(acs.map((a) => a.user_id)); acFixos = new Set(acs.filter((a) => !a.pendente).map((a) => a.user_id)); acLegado = null;
+  $('#f-acomp-livre').value = l.origem_id ? '' : (l.acomp_externo ?? (acs.length ? '' : (l.acompanhante || '')));
   $('#f-veiculo').value = l.veiculo ?? ''; $('#f-kmsaida').value = l.km_saida ?? ''; $('#f-kmchegada').value = l.km_chegada ?? '';
   for (const [k, sel] of Object.entries(ids)) $(sel).value = Number(l[k]) ? l[k] : '';
   $('#f-obs').value = l.obs ?? ''; $('#f-crit').value = l.criticidade ?? '';
   $('#f-ped-forma').value = l.ped_forma || (Number(l.ped) > 0 && !l.foto_ped ? 'semparar' : (l.foto_ped ? 'dinheiro' : 'semparar'));
-  aplicarModoForm(l); renderAcompLista();
+  aplicarModoForm(l); renderAcompLista(); atualizarAcLivre();
   $('#f-titulo').textContent = l.origem_id ? 'Lançar gastos da visita' : editandoAberta ? 'Finalizar viagem' : 'Editar visita';
   $('#f-salvar').textContent = l.origem_id ? 'Salvar gastos' : editandoAberta ? 'Finalizar e salvar' : 'Salvar alterações';
   $('#f-cancelar').classList.remove('hide');
