@@ -54,8 +54,10 @@
   <main>
     <!-- LANÇAR VISITA -->
     <section id="v-lancar">
+      <div id="f-pend" class="card hide"></div>
       <form id="f" class="card" novalidate>
         <h2 id="f-titulo">Nova visita</h2>
+        <div id="f-modo-ac" class="aviso-ac hide"></div>
 
         <div class="g2">
           <div><label for="f-data">Data</label><input id="f-data" type="date" required></div>
@@ -66,9 +68,13 @@
         <datalist id="lojas-lista"></datalist>
         <label for="f-cidade">Cidade</label>
         <input id="f-cidade" autocomplete="off">
-        <label for="f-acomp">Acompanhante (deixe vazio se foi sozinho)</label>
-        <input id="f-acomp" autocomplete="off" placeholder="Nome">
+        <div id="bloco-acomp">
+          <label>Foi com alguém? Marque quem foi junto</label>
+          <div id="f-acomp-lista" class="chks"></div>
+          <div class="hint">Cada acompanhante lança os próprios gastos (alimentação, hospedagem…). Você lança só os seus. Se não marcar ninguém, a visita é sua sozinha.</div>
+        </div>
 
+        <div id="bloco-veic">
         <h3>Veículo e KM</h3>
         <label for="f-veiculo">Veículo</label>
         <select id="f-veiculo"></select>
@@ -86,12 +92,13 @@
           <div class="hint" id="st-foto-chegada"></div>
         </div>
         <div class="hint hide" id="terceiro-hint">Viagem em veículo de terceiro: não lance KM.</div>
+        </div>
 
         <h3>Custos (seus)</h3>
         <div class="hint">Cada custo preenchido precisa da foto do comprovante, menos a alimentação (diária fixa). O campo da foto aparece ao digitar o valor.</div>
         <div class="g3">
-          <div><label for="f-comb">Combustível</label><input id="f-comb" class="v" type="number" inputmode="decimal" step="0.01" min="0"><input id="ff-comb" class="ff hide" type="file" accept="image/*" capture="environment"><div class="hint" id="sf-comb"></div></div>
-          <div><label for="f-ped">Pedágio</label><input id="f-ped" class="v" type="number" inputmode="decimal" step="0.01" min="0"><select id="f-ped-forma" class="hide"><option value="semparar">Sem Parar (empresa) — sem comprovante</option><option value="dinheiro">Dinheiro ou cartão — com recibo</option></select><input id="ff-ped" class="ff hide" type="file" accept="image/*" capture="environment"><div class="hint" id="sf-ped"></div></div>
+          <div id="cx-comb"><label for="f-comb">Combustível</label><input id="f-comb" class="v" type="number" inputmode="decimal" step="0.01" min="0"><input id="ff-comb" class="ff hide" type="file" accept="image/*" capture="environment"><div class="hint" id="sf-comb"></div></div>
+          <div id="cx-ped"><label for="f-ped">Pedágio</label><input id="f-ped" class="v" type="number" inputmode="decimal" step="0.01" min="0"><select id="f-ped-forma" class="hide"><option value="semparar">Sem Parar (empresa) — sem comprovante</option><option value="dinheiro">Dinheiro ou cartão — com recibo</option></select><input id="ff-ped" class="ff hide" type="file" accept="image/*" capture="environment"><div class="hint" id="sf-ped"></div></div>
           <div><label for="f-app">Carro de aplicativo</label><input id="f-app" class="v" type="number" inputmode="decimal" step="0.01" min="0"><input id="ff-app" class="ff hide" type="file" accept="image/*" capture="environment"><div class="hint" id="sf-app"></div></div>
           <div><label for="f-onibus">Ônibus</label><input id="f-onibus" class="v" type="number" inputmode="decimal" step="0.01" min="0"><input id="ff-onibus" class="ff hide" type="file" accept="image/*" capture="environment"><div class="hint" id="sf-onibus"></div><div class="hint" id="onibus-hint"></div></div>
           <div><label for="f-alim">Alimentação</label><input id="f-alim" class="v" type="number" inputmode="decimal" step="0.01" min="0"><input id="ff-alim" class="ff hide" type="file" accept="image/*" capture="environment"><div class="hint" id="sf-alim"></div></div>
@@ -99,19 +106,23 @@
           <div><label for="f-outros">Outros</label><input id="f-outros" class="v" type="number" inputmode="decimal" step="0.01" min="0"><input id="ff-outros" class="ff hide" type="file" accept="image/*" capture="environment"><div class="hint" id="sf-outros"></div></div>
         </div>
 
-        <h3>Custos do acompanhante</h3>
+        <div id="bloco-ac-legado" class="hide">
+        <h3>Custos do acompanhante (lançamento antigo)</h3>
         <div class="g3">
           <div><label for="f-ac-alim">Alimentação</label><input id="f-ac-alim" class="v" type="number" inputmode="decimal" step="0.01" min="0"><input id="ff-ac_alim" class="ff hide" type="file" accept="image/*" capture="environment"><div class="hint" id="sf-ac_alim"></div></div>
           <div><label for="f-ac-hosp">Hospedagem</label><input id="f-ac-hosp" class="v" type="number" inputmode="decimal" step="0.01" min="0"><input id="ff-ac_hosp" class="ff hide" type="file" accept="image/*" capture="environment"><div class="hint" id="sf-ac_hosp"></div></div>
           <div><label for="f-ac-outros">Outros</label><input id="f-ac-outros" class="v" type="number" inputmode="decimal" step="0.01" min="0"><input id="ff-ac_outros" class="ff hide" type="file" accept="image/*" capture="environment"><div class="hint" id="sf-ac_outros"></div></div>
         </div>
+        </div>
 
         <label for="f-obs">Observações</label>
         <textarea id="f-obs" rows="2"></textarea>
 
+        <div id="bloco-crit">
         <label for="f-crit">Criticidade da loja (opcional)</label>
         <select id="f-crit"><option value="">Não informar</option><option>Baixo</option><option>Médio</option><option>Alto</option></select>
         <p class="hint">Como você avalia a loja nesta visita. Vai para o Ranking da diretoria junto com a observação acima.</p>
+        </div>
 
         <div class="total">Total: <span id="f-total">R$ 0,00</span></div>
         <div id="f-msg"></div>
@@ -185,6 +196,27 @@
 
     <!-- VISITAS = escala do mês (onde vai em cada dia) -->
     <section id="v-esc" class="hide">
+      <div id="esc-modo" class="seg noprint hide">
+        <button type="button" data-modo="equipe" class="on">Equipe</button>
+        <button type="button" data-modo="viagens">Viagens (Eliezer)</button>
+      </div>
+      <div id="esc-equipe">
+        <div class="card">
+          <h2>Escala da equipe</h2>
+          <div id="q-staff" class="hide">
+            <div class="mes noprint"><button type="button" id="q-ant" aria-label="Semana anterior">‹</button><b id="q-sem"></b><button type="button" id="q-prox" aria-label="Próxima semana">›</button></div>
+            <div class="row2 noprint"><button class="btn sec" id="q-copiar" type="button">Copiar semana anterior</button><button class="btn sec" id="q-print" type="button">Imprimir</button></div>
+          </div>
+          <div id="q-colab" class="hide">
+            <div class="mes noprint"><button type="button" id="q-mant" aria-label="Mês anterior">‹</button><b id="q-mes"></b><button type="button" id="q-mprox" aria-label="Próximo mês">›</button></div>
+          </div>
+          <div id="q-aviso"></div>
+        </div>
+        <div class="card"><div class="scroll"><table class="eq" id="q-tabela"></table></div>
+          <p class="hint noprint" id="q-leg"></p>
+        </div>
+      </div>
+      <div id="esc-viagens" class="hide">
       <div class="card">
         <h2>Escala de visitas</h2>
         <div class="mes noprint"><button type="button" id="e-ant" aria-label="Mês anterior">‹</button><b id="e-mes"></b><button type="button" id="e-prox" aria-label="Próximo mês">›</button></div>
@@ -196,6 +228,7 @@
       </div>
       <div class="card"><div class="scroll"><table class="esc" id="e-tabela"></table></div>
         <p class="hint noprint">Dias de folga e feriado ficam em vermelho. A escala é montada pelo Eliezer, pela Diretoria e pelo administrador ("Planejar" / "Editar"); cada colaborador vê a sua. Domingos aparecem como folga até alguém planejar uma visita.</p></div>
+      </div>
     </section>
 
     <!-- RANKING (diretoria e administrador) -->
@@ -290,6 +323,26 @@
     <div id="us-msg"></div>
     <button class="btn" id="us-ok" type="submit">Salvar senha</button>
     <button class="btn sec" id="us-cancelar" type="button">Cancelar</button>
+  </form>
+</div>
+
+<div id="dlg-eq" class="overlay hide">
+  <form id="eq-form" class="card dlg">
+    <h2 id="eq-titulo">Editar dia</h2>
+    <p class="hint" id="eq-quem"></p>
+    <label for="eq-data">Data</label><input id="eq-data" type="date" required>
+    <label for="eq-ate">Repetir até (opcional)</label><input id="eq-ate" type="date">
+    <label for="eq-tipo">Tipo do dia</label>
+    <select id="eq-tipo"><option value="trabalho">Trabalho</option><option value="folga">Folga</option><option value="ferias">Férias</option><option value="afastamento">Afastamento</option></select>
+    <div id="eq-lojas-bloco">
+      <label for="eq-loja">Lojas do dia</label>
+      <div class="row2"><input id="eq-loja" list="lojas-lista" autocomplete="off" placeholder="Digite e escolha da lista"><button class="btn sec" id="eq-add" type="button">Adicionar</button></div>
+      <div id="eq-lojas" class="chks"></div>
+    </div>
+    <div id="eq-msg"></div>
+    <button class="btn" id="eq-ok" type="submit">Salvar</button>
+    <button class="btn sec" id="eq-del" type="button">Limpar este dia</button>
+    <button class="btn sec" id="eq-cancelar" type="button">Cancelar</button>
   </form>
 </div>
 

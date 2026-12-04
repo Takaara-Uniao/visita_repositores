@@ -36,9 +36,12 @@ const FOTOS = [['saida', '#f-foto-saida', '#st-foto-saida', 'foto_km_saida'], ['
 let sb, user = null, perfil = null;
 let linhas = [], pessoas = [], motivos = [], veiculos = [], manuts = [], status = [], clientes = [], escala = [], escErro = false;
 let escMes = '', escPessoa = '', escRegiao = '', escEditId = null;
+let colegas = [], equipe = [], eqErro = false, escModo = 'equipe', eqSemana = '', eqMes = '', eqAlvo = null, eqLojas = [];
+let acSel = new Set(), acFixos = new Set(), acLegado = null, modoAcomp = false;
 const REGIOES = ['São José do Rio Preto-SP', 'Ribeirão Preto-SP', 'Três Lagoas-MS', 'Araçatuba-SP', 'Araraquara-SP', 'Santa Fé do Sul-SP', 'Catanduva-SP', 'Bauru-SP', 'Lins-SP', 'Marilia-SP', 'Frutal-MG', 'Londrina-PR', 'Barretos-SP'];
 const DIAS = ['Domingo', 'Segunda - Feira', 'Terça - Feira', 'Quarta - Feira', 'Quinta - Feira', 'Sexta - Feira', 'Sábado'];
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+let avisoAcomp = '';
 let editandoId = null, editFotos = { saida: null, chegada: null, nota: null, custo: {} }, ultimoKm = null, avisosVistos = '';
 let editandoAberta = false, usrSenhaId = null, mEditId = null, mFotoAtual = null, cadAba = 'colab';
 const isStaff = () => !!perfil && ['admin', 'supervisor', 'diretoria'].includes(perfil.role);
@@ -47,6 +50,13 @@ const verRanking = () => !!perfil && (perfil.role === 'diretoria' || perfil.role
 const isAdmin = () => !!perfil && perfil.role === 'admin';
 const veicInfo = (nome) => veiculos.find((v) => v.nome === nome);
 const nomeDe = (id) => pessoas.find((p) => p.id === id)?.nome ?? '—';
+const podeLancarOutros = () => !!perfil && ['admin', 'supervisor'].includes(perfil.role); // lança/edita os gastos de um acompanhante no lugar dele
+const chaveVisita = (l) => l.data + '|' + String(l.loja || '').trim().replace(/\s+/g, ' ').toUpperCase();
+const nVisitas = (rows) => new Set(rows.map(chaveVisita)).size; // a mesma loja no mesmo dia, com acompanhantes, é uma visita só
+const fmtIso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const addDias = (isoDia, n) => { const d = new Date(isoDia + 'T12:00:00'); d.setDate(d.getDate() + n); return fmtIso(d); };
+const segDe = (isoDia) => addDias(isoDia, -((new Date(isoDia + 'T12:00:00').getDay() + 6) % 7));
+const DIA_CURTO = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 
 // ---------- inicialização ----------
 const placeholder = !SUPABASE_URL || SUPABASE_URL.startsWith('COLE_') || !SUPABASE_ANON_KEY || SUPABASE_ANON_KEY.startsWith('COLE_');
@@ -89,7 +99,7 @@ async function aplicarSessao(session) {
   $('#r-pessoas').closest('.card').classList.toggle('hide', !isStaff());
   $('#tab-cad').classList.toggle('hide', !isAdmin());
   $('#tab-rank').classList.toggle('hide', !verRanking());
-  escMes = hoje().slice(0, 7); escPessoa = '';
+  escMes = hoje().slice(0, 7); escPessoa = ''; escModo = 'equipe'; eqSemana = segDe(hoje()); eqMes = hoje().slice(0, 7);
   ['lancar', 'meus', 'manut'].forEach((t) => $('#tab-' + t).classList.toggle('hide', isDiretoria()));
   await carregar();
   novoFormulario();
@@ -98,7 +108,7 @@ async function aplicarSessao(session) {
 }
 
 async function carregar() {
-  const [v, m, ve, mt, st, pe, cl, es] = await Promise.all([
+  const [v, m, ve, mt, st, pe, cl, es, eq, co] = await Promise.all([
     sb.from('visitas').select('*').order('data', { ascending: false }).order('created_at', { ascending: false }).limit(2000),
     sb.from('motivos').select('*'),
     sb.from('veiculos').select('*').order('nome'),
@@ -107,17 +117,21 @@ async function carregar() {
     sb.from('profiles').select('id,nome,role,ativo,email').order('nome'),
     sb.from('clientes').select('*').order('nome').limit(5000),
     sb.from('escala').select('*').order('data').limit(5000),
+    sb.from('escala_equipe').select('*').order('data').limit(10000),
+    sb.rpc('colegas'),
   ]);
   const falha = [v, m, ve, mt, st, pe, cl].find((r) => r.error);
   if (falha) { alert('Erro ao carregar: ' + falha.error.message); return; }
   linhas = v.data || []; motivos = (m.data || []).sort(porCodigo); veiculos = ve.data || [];
   manuts = mt.data || []; status = st.data || []; pessoas = pe.data || []; clientes = cl.data || [];
   escErro = !!es.error; escala = es.error ? [] : (es.data || []);
+  eqErro = !!eq.error; equipe = eq.error ? [] : (eq.data || []);
+  colegas = co.error ? [] : (co.data || []);
   preencherSelects();
   montarFiltroPessoas();
   montarFiltrosRel();
   $('#lojas-lista').innerHTML = clientes.filter((c) => c.ativo).map((c) => `<option value="${esc(c.nome)}">`).join('');
-  renderMeus(); renderTodos(); renderRank(); renderEsc(); renderStatus(); renderManuts(); renderRel();
+  renderMeus(); renderPend(); renderTodos(); renderRank(); renderEsc(); renderEquipe(); renderStatus(); renderManuts(); renderRel();
   if (isAdmin()) renderCad();
 }
 
@@ -166,6 +180,22 @@ function ligarEventos() {
   ['#t-de', '#t-ate', '#t-pessoa', '#t-busca'].forEach((s) => $(s).addEventListener('input', renderTodos));
   ['#k-de', '#k-ate', '#k-busca', '#k-ord'].forEach((s) => $(s).addEventListener('input', renderRank));
   $('#k-csv').addEventListener('click', baixarRankCsv);
+  $('#esc-modo').addEventListener('click', (e) => { const b = e.target.closest('[data-modo]'); if (b) { escModo = b.dataset.modo; renderEquipe(); } });
+  $('#q-ant').addEventListener('click', () => { eqSemana = addDias(eqSemana, -7); renderEquipe(); });
+  $('#q-prox').addEventListener('click', () => { eqSemana = addDias(eqSemana, 7); renderEquipe(); });
+  $('#q-mant').addEventListener('click', () => mudaMesEq(-1));
+  $('#q-mprox').addEventListener('click', () => mudaMesEq(1));
+  $('#q-copiar').addEventListener('click', copiarSemanaEq);
+  $('#q-print').addEventListener('click', () => window.print());
+  $('#q-tabela').addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (!b || !isStaff()) return; const [uid, d] = b.dataset.q.split('|'); abrirEq(uid, d); });
+  $('#eq-form').addEventListener('submit', (e) => salvarEq(e, false));
+  $('#eq-tipo').addEventListener('input', aplicarTipoEq);
+  $('#eq-add').addEventListener('click', addEqLoja);
+  $('#eq-loja').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addEqLoja(); } });
+  $('#eq-lojas').addEventListener('click', (e) => { const b = e.target.closest('[data-eq-rm]'); if (b) { eqLojas.splice(Number(b.dataset.eqRm), 1); renderEqLojas(); } });
+  $('#eq-del').addEventListener('click', () => salvarEq(null, true));
+  $('#eq-cancelar').addEventListener('click', () => $('#dlg-eq').classList.add('hide'));
+  $('#f-acomp-lista').addEventListener('change', (e) => { const c = e.target.closest('[data-ac]'); if (!c) return; if (c.checked) acSel.add(c.dataset.ac); else acSel.delete(c.dataset.ac); renderAcompLista(); });
   $('#e-ant').addEventListener('click', () => mudaMes(-1));
   $('#e-prox').addEventListener('click', () => mudaMes(1));
   $('#e-pessoa').addEventListener('input', (e) => { escPessoa = e.target.value; renderEsc(); });
@@ -182,7 +212,7 @@ function ligarEventos() {
   document.querySelectorAll('[data-rp]').forEach((b) => b.addEventListener('click', () => periodoRel(b.dataset.rp)));
   $('#r-print').addEventListener('click', () => window.print());
 
-  for (const c of ['#m-lista', '#t-tabela', '#mt-lista']) $(c).addEventListener('click', aoClicarLista);
+  for (const c of ['#m-lista', '#t-tabela', '#mt-lista', '#f-pend']) $(c).addEventListener('click', aoClicarLista);
   $('#cad-nav').addEventListener('click', (e) => { const b = e.target.closest('[data-cad]'); if (b) { cadAba = b.dataset.cad; $('#cad-msg').innerHTML = ''; renderCad(); } });
   $('#cad-corpo').addEventListener('click', aoClicarCad);
   $('#us-cancelar').addEventListener('click', () => $('#dlg-usr-senha').classList.add('hide'));
@@ -280,6 +310,7 @@ function atualizarHintsFotos() {
 }
 function novoFormulario() {
   editandoId = null; editandoAberta = false; ultimoKm = null; avisosVistos = ''; editFotos = { saida: null, chegada: null, nota: null, custo: {} };
+  acSel = new Set(); acFixos = new Set(); acLegado = null;
   $('#f').reset();
   preencherSelects('', '');
   $('#f-data').value = hoje();
@@ -287,13 +318,27 @@ function novoFormulario() {
   $('#f-salvar').textContent = 'Salvar visita';
   $('#f-cancelar').classList.add('hide');
   $('#km-hint').textContent = '';
+  aplicarModoForm(null); renderAcompLista();
   aplicarVeiculoUI(); atualizarHintsFotos(); atualizarTotal();
+}
+function aplicarModoForm(l) {
+  const comp = !!l?.origem_id; modoAcomp = comp;
+  for (const s of ['#bloco-veic', '#cx-comb', '#cx-ped', '#bloco-acomp', '#bloco-crit']) $(s).classList.toggle('hide', comp);
+  for (const s of ['#f-data', '#f-motivo', '#f-loja', '#f-cidade']) $(s).disabled = comp;
+  const legado = !!l && !comp && (Number(l.ac_alim) > 0 || Number(l.ac_hosp) > 0 || Number(l.ac_outros) > 0);
+  $('#bloco-ac-legado').classList.toggle('hide', !legado);
+  const info = $('#f-modo-ac'); info.classList.toggle('hide', !comp);
+  info.textContent = comp ? `Visita com ${l.acompanhante || 'um colega'}${l.ac_pendente ? ' — falta lançar os gastos' : ''}. Lance só os gastos de quem acompanhou; data, loja e carro são da visita de quem lançou.${l.user_id !== user.id ? ' (Lançando por ' + nomeDe(l.user_id) + ')' : ''}` : '';
+}
+function renderAcompLista() {
+  const box = $('#f-acomp-lista');
+  box.innerHTML = colegas.length ? colegas.map((c) => `<label class="chk${acSel.has(c.id) ? ' on' : ''}"><input type="checkbox" data-ac="${c.id}"${acSel.has(c.id) ? ' checked' : ''}${acFixos.has(c.id) ? ' disabled' : ''}> ${esc(c.nome)}${acFixos.has(c.id) ? ' (já lançou)' : ''}</label>`).join('') : '<span class="hint">Nenhum colega cadastrado.</span>';
 }
 function ehTerceiro() { return !!veicInfo($('#f-veiculo').value)?.terceiro; }
 function aplicarVeiculoUI() {
   const t = ehTerceiro();
   $('#km-bloco').classList.toggle('hide', t);
-  $('#f-parcial').classList.toggle('hide', t || (!!editandoId && !editandoAberta));
+  $('#f-parcial').classList.toggle('hide', modoAcomp || t || (!!editandoId && !editandoAberta));
   $('#terceiro-hint').classList.toggle('hide', !t);
 }
 async function aoTrocarVeiculo() {
@@ -320,7 +365,7 @@ function lerForm() {
     loja: clientes.find((c) => normN(c.nome) === normN($('#f-loja').value))?.nome || $('#f-loja').value.trim(),
     cidade: $('#f-cidade').value.trim() || null,
     motivo: $('#f-motivo').value,
-    acompanhante: $('#f-acomp').value.trim() || null,
+    acompanhante: modoAcomp ? (linhas.find((x) => x.id === editandoId)?.acompanhante ?? null) : (colegas.filter((c) => acSel.has(c.id)).map((c) => c.nome).join(', ') || acLegado || null),
     veiculo: $('#f-veiculo').value || null,
     km_saida: intOuNulo($('#f-kmsaida').value),
     km_chegada: intOuNulo($('#f-kmchegada').value),
@@ -330,6 +375,7 @@ function lerForm() {
   for (const [k, sel] of Object.entries(ids)) p[k] = Math.round(num($(sel).value) * 100) / 100;
   p.ped_forma = p.ped > 0 ? ($('#f-ped-forma').value || 'semparar') : null;
   if (ehTerceiro()) { p.km_saida = null; p.km_chegada = null; }
+  if (modoAcomp) { p.veiculo = null; p.km_saida = null; p.km_chegada = null; p.comb = 0; p.ped = 0; p.ped_forma = null; p.criticidade = null; p.ac_pendente = false; }
   return p;
 }
 const somaCustos = (p) => Object.keys(ids).reduce((s, k) => s + p[k], 0);
@@ -343,7 +389,7 @@ function checar(p, parcial = false) {
   if (!p.loja) erros.push('Informe o cliente.');
   else if (!lojaOk(p.loja)) erros.push('Cliente não encontrado na lista. Escolha um da lista ao digitar (se for novo, peça ao David para cadastrar).');
   if (!p.motivo) erros.push('Escolha o motivo.');
-  if (!p.veiculo) erros.push('Escolha o veículo.');
+  if (!p.veiculo && !modoAcomp) erros.push('Escolha o veículo.');
   for (const [k, sel] of Object.entries(ids)) {
     const v = num($(sel).value);
     if (v < 0) erros.push(`${CUSTOS[k]}: valor não pode ser negativo.`);
@@ -352,7 +398,7 @@ function checar(p, parcial = false) {
   }
   const s = p.km_saida, c = p.km_chegada;
   if (Number.isNaN(s) || Number.isNaN(c)) erros.push('KM inválido.');
-  else if (p.veiculo && !ehTerceiro()) {
+  else if (!modoAcomp && p.veiculo && !ehTerceiro()) {
     if ((s !== null && (s < 0 || s > 999999)) || (c !== null && (c < 0 || c > 999999))) erros.push('KM fora da faixa (máximo 999.999). Confira se não digitou um dígito a mais.');
     else if (parcial) {
       if (s === null) erros.push('Preencha o KM de saída.');
@@ -372,7 +418,6 @@ function checar(p, parcial = false) {
     } else if (total > 0) avisos.push('Há custo lançado sem KM.');
   }
   for (const k of Object.keys(ids)) if (!semFoto(k) && p[k] > 0 && !$('#ff-' + k).files[0] && !editFotos.custo[k]) erros.push(`${CUSTOS[k]}: tire a foto do comprovante.`);
-  if (!p.acompanhante && (p.ac_alim || p.ac_hosp || p.ac_outros)) avisos.push('Há custo de acompanhante, mas o nome dele está vazio.');
   return { erros, avisos };
 }
 
@@ -403,36 +448,46 @@ async function salvar(e, parcial = false) {
     }
     const payload = { ...p, ...fotos };
     const r = editandoId
-      ? await sb.from('visitas').update(payload).eq('id', editandoId)
-      : await sb.from('visitas').insert({ ...payload, user_id: user.id });
+      ? await sb.from('visitas').update(payload).eq('id', editandoId).select('id')
+      : await sb.from('visitas').insert({ ...payload, user_id: user.id }).select('id');
     if (r.error) throw r.error;
+    if (!r.data?.length) throw new Error('nada foi alterado (sem permissão?)');
+    if (!modoAcomp) {
+      const sinc = await sb.rpc('sincronizar_acompanhantes', { p_visita: r.data[0].id, p_users: [...acSel] });
+      if (sinc.error) avisoAcomp = 'A visita foi salva, mas os acompanhantes não foram atualizados: ' + sinc.error.message;
+    }
   } catch (err) {
     btn.disabled = false;
     msg($('#f-msg'), 'erro', 'Não salvou: ' + (err.message || err));
     return;
   }
   btn.disabled = false;
-  const foiEdicao = !!editandoId, eraAberta = editandoAberta;
+  const foiEdicao = !!editandoId, eraAberta = editandoAberta, eraAcomp = modoAcomp, comAc = acSel.size;
   await carregar();
   novoFormulario();
-  msg($('#f-msg'), 'ok', parcial ? 'Início da viagem salvo. Quando chegar, abra "Meus" e toque em Finalizar.' : foiEdicao ? (eraAberta ? 'Viagem finalizada.' : 'Alterações salvas.') : 'Visita salva.');
+  if (avisoAcomp) { msg($('#f-msg'), 'erro', avisoAcomp); avisoAcomp = ''; return; }
+  msg($('#f-msg'), 'ok', eraAcomp ? 'Gastos salvos.' : (!foiEdicao && comAc) ? `Visita salva. ${comAc === 1 ? 'O acompanhante foi avisado' : 'Os acompanhantes foram avisados'} para lançar os gastos.` :  parcial ? 'Início da viagem salvo. Quando chegar, abra "Meus" e toque em Finalizar.' : foiEdicao ? (eraAberta ? 'Viagem finalizada.' : 'Alterações salvas.') : 'Visita salva.');
 }
 
-function editar(id) {
-  const l = linhas.find((x) => x.id === id && x.user_id === user.id);
+async function editar(id) {
+  const l = linhas.find((x) => x.id === id && (x.user_id === user.id || (x.origem_id && podeLancarOutros())));
   if (!l) return;
+  let acs = [];
+  if (!l.origem_id) { const r = await sb.rpc('acompanhantes_da_visita', { p_visita: id }); acs = r.data || []; }
   editandoId = id; avisosVistos = ''; ultimoKm = null; editandoAberta = !!l.km_saida && l.km_chegada == null && !veicInfo(l.veiculo)?.terceiro;
   editFotos = { saida: l.foto_km_saida, chegada: l.foto_km_chegada, nota: l.foto_nota, custo: Object.fromEntries(Object.keys(ids).map((k) => [k, l['foto_' + k]])) };
   $('#f').reset();
   preencherSelects(l.motivo, l.veiculo ?? '');
   $('#f-data').value = l.data; $('#f-loja').value = l.loja; $('#f-cidade').value = l.cidade ?? '';
-  $('#f-motivo').value = l.motivo; $('#f-acomp').value = l.acompanhante ?? '';
+  $('#f-motivo').value = l.motivo;
+  acSel = new Set(acs.map((a) => a.user_id)); acFixos = new Set(acs.filter((a) => !a.pendente).map((a) => a.user_id)); acLegado = acs.length ? null : (l.acompanhante || null);
   $('#f-veiculo').value = l.veiculo ?? ''; $('#f-kmsaida').value = l.km_saida ?? ''; $('#f-kmchegada').value = l.km_chegada ?? '';
   for (const [k, sel] of Object.entries(ids)) $(sel).value = Number(l[k]) ? l[k] : '';
   $('#f-obs').value = l.obs ?? ''; $('#f-crit').value = l.criticidade ?? '';
   $('#f-ped-forma').value = l.ped_forma || (Number(l.ped) > 0 && !l.foto_ped ? 'semparar' : (l.foto_ped ? 'dinheiro' : 'semparar'));
-  $('#f-titulo').textContent = editandoAberta ? 'Finalizar viagem' : 'Editar visita';
-  $('#f-salvar').textContent = editandoAberta ? 'Finalizar e salvar' : 'Salvar alterações';
+  aplicarModoForm(l); renderAcompLista();
+  $('#f-titulo').textContent = l.origem_id ? 'Lançar gastos da visita' : editandoAberta ? 'Finalizar viagem' : 'Editar visita';
+  $('#f-salvar').textContent = l.origem_id ? 'Salvar gastos' : editandoAberta ? 'Finalizar e salvar' : 'Salvar alterações';
   $('#f-cancelar').classList.remove('hide');
   $('#f-msg').innerHTML = '';
   aplicarVeiculoUI(); atualizarHintsFotos(); atualizarTotal(); abrirAba('lancar');
@@ -447,6 +502,12 @@ async function excluir(id) {
 
 // ---------- meus lançamentos ----------
 const aberta = (l) => !!l.km_saida && l.km_chegada == null && !veicInfo(l.veiculo)?.terceiro;
+function renderPend() {
+  const box = $('#f-pend');
+  const pend = isDiretoria() ? [] : linhas.filter((l) => l.user_id === user.id && l.ac_pendente);
+  box.classList.toggle('hide', !pend.length);
+  box.innerHTML = pend.length ? `<h2>Gastos para lançar (${pend.length})</h2>` + pend.map((l) => `<div class="item"><div class="l1"><span>${fmtData(l.data)} · ${esc(l.loja)}</span></div><div class="l2">Visita com ${esc(l.acompanhante || 'um colega')}. Lance só os seus gastos.</div><div class="acts"><button type="button" data-ed="${l.id}">Lançar meus gastos</button></div></div>`).join('') : '';
+}
 function renderMeus() {
   const meus = linhas.filter((l) => l.user_id === user.id);
   $('#m-vis').textContent = meus.length;
@@ -456,8 +517,8 @@ function renderMeus() {
   $('#m-lista').innerHTML = meus.length ? meus.map((l) => `
     <div class="item">
       <div class="l1"><span>${fmtData(l.data)} · ${esc(l.loja)}</span><span>${brl(l.total)}</span></div>
-      <div class="l2">${aberta(l) ? '<span class="badge at">Em andamento</span> ' : ''}<span class="tag">${esc(l.motivo)}</span> ${esc(nomeMotivo(l.motivo))}${l.km ? ' · ' + milhar(l.km) + ' km' : ''}${l.acompanhante ? ' · com ' + esc(l.acompanhante) : ''}</div>
-      <div class="acts">${fotosVisita(l).length ? `<button type="button" data-ft="v:${l.id}">Fotos</button>` : ''}<button type="button" data-ed="${l.id}">${aberta(l) ? 'Finalizar' : 'Editar'}</button><button type="button" class="del" data-ex="${l.id}">Excluir</button></div>
+      <div class="l2">${aberta(l) ? '<span class="badge at">Em andamento</span> ' : ''}${l.ac_pendente ? '<span class="badge at">Falta lançar seus gastos</span> ' : ''}<span class="tag">${esc(l.motivo)}</span> ${esc(nomeMotivo(l.motivo))}${l.km ? ' · ' + milhar(l.km) + ' km' : ''}${l.acompanhante ? ' · com ' + esc(l.acompanhante) : ''}</div>
+      <div class="acts">${fotosVisita(l).length ? `<button type="button" data-ft="v:${l.id}">Fotos</button>` : ''}<button type="button" data-ed="${l.id}">${aberta(l) ? 'Finalizar' : l.ac_pendente ? 'Lançar meus gastos' : 'Editar'}</button>${l.ac_pendente ? '' : `<button type="button" class="del" data-ex="${l.id}">Excluir</button>`}</div>
     </div>`).join('') : '<p class="hint">Nenhum lançamento ainda.</p>';
 }
 
@@ -538,7 +599,7 @@ function aoClicarEsc(e) {
     const r = escala.find((x) => x.id === b.dataset.escLan); if (!r) return;
     novoFormulario();
     $('#f-data').value = r.data; $('#f-loja').value = r.loja || ''; $('#f-cidade').value = r.cidade || '';
-    $('#f-motivo').value = r.motivo || ''; $('#f-acomp').value = r.acompanhante || '';
+    $('#f-motivo').value = r.motivo || '';
     abrirAba('lancar');
   }
 }
@@ -576,6 +637,111 @@ async function excluirEsc() {
   await carregar();
 }
 
+// ---------- aba Visitas > Equipe: escala dos colaboradores (loja por dia, sem horário) ----------
+const TIPO_EQ = { folga: ['Folga', 'fol'], ferias: ['Férias', 'fer'], afastamento: ['Afastamento', 'afa'] };
+const chipsEq = (rows) => rows.map((r) => r.tipo === 'trabalho' ? `<span class="chip ${classeLoja(r.loja || '')}">${esc(r.loja)}</span>` : `<span class="chip ${TIPO_EQ[r.tipo][1]}">${TIPO_EQ[r.tipo][0]}</span>`).join('');
+function renderEquipe() {
+  if (!perfil) return;
+  const staff = isStaff();
+  if (!staff) escModo = 'equipe';
+  $('#esc-modo').classList.toggle('hide', !staff);
+  document.querySelectorAll('#esc-modo button').forEach((b) => b.classList.toggle('on', b.dataset.modo === escModo));
+  $('#esc-equipe').classList.toggle('hide', escModo !== 'equipe');
+  $('#esc-viagens').classList.toggle('hide', escModo !== 'viagens');
+  $('#q-staff').classList.toggle('hide', !staff);
+  $('#q-colab').classList.toggle('hide', staff);
+  msg($('#q-aviso'), 'aviso', eqErro ? 'A escala da equipe ainda não está liberada no banco (falta rodar o SQL da etapa 14). Avise o David.' : '');
+  const hj = hoje();
+  if (staff) {
+    const dias = Array.from({ length: 7 }, (_, i) => addDias(eqSemana, i));
+    $('#q-sem').textContent = `${fmtData(dias[0]).slice(0, 5)} a ${fmtData(dias[6])}`;
+    const lista = pessoas.filter((p) => p.ativo && p.role === 'colaborador');
+    let h = '<tr><th></th>' + dias.map((d, i) => `<th class="${d === hj ? 'hoje' : ''}">${DIA_CURTO[i]}<small>${fmtData(d).slice(0, 5)}</small></th>`).join('') + '</tr>';
+    for (const p of lista) {
+      h += `<tr><td class="nm">${esc(p.nome)}</td>` + dias.map((d) => {
+        const rows = equipe.filter((r) => r.user_id === p.id && r.data === d);
+        return `<td class="${d === hj ? 'hoje' : ''}"><button type="button" class="qc${rows.length ? ' has' : ''}" data-q="${p.id}|${d}">${rows.length ? chipsEq(rows) : '+'}</button></td>`;
+      }).join('') + '</tr>';
+    }
+    if (!lista.length) h += '<tr><td colspan="8" class="hint">Nenhum colaborador ativo cadastrado.</td></tr>';
+    h += '<tr><td></td>' + dias.map((d) => `<td class="cnt">${new Set(equipe.filter((r) => r.data === d && r.tipo === 'trabalho').map((r) => r.user_id)).size} na loja</td>`).join('') + '</tr>';
+    $('#q-tabela').innerHTML = h;
+    $('#q-leg').textContent = 'Toque em um dia para editar (várias lojas por dia). Cada colaborador vê só a escala dele.';
+  } else {
+    const [ano, mes] = eqMes.split('-').map(Number);
+    $('#q-mes').textContent = `${MESES[mes - 1]} ${ano}`;
+    const ult = new Date(ano, mes, 0).getDate(), off = (new Date(ano, mes - 1, 1).getDay() + 6) % 7;
+    const cel = Array(off).fill(null).concat(Array.from({ length: ult }, (_, i) => `${ano}-${String(mes).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`));
+    while (cel.length % 7) cel.push(null);
+    let h = '<tr>' + DIA_CURTO.map((d) => `<th>${d}</th>`).join('') + '</tr>';
+    for (let i = 0; i < cel.length; i += 7) {
+      h += '<tr>' + cel.slice(i, i + 7).map((d) => d ? `<td class="qd ${d === hj ? 'hoje' : ''}"><div class="dn">${Number(d.slice(8))}</div>${chipsEq(equipe.filter((r) => r.user_id === user.id && r.data === d))}</td>` : '<td class="qd vz"></td>').join('') + '</tr>';
+    }
+    $('#q-tabela').innerHTML = h;
+    $('#q-leg').textContent = 'A escala é montada pelo Eliezer, pela Diretoria e pelo administrador. Você só visualiza.';
+  }
+}
+function abrirEq(uid, d) {
+  eqAlvo = { uid };
+  const rows = equipe.filter((r) => r.user_id === uid && r.data === d);
+  $('#eq-quem').textContent = nomeDe(uid);
+  $('#eq-data').value = d; $('#eq-ate').value = '';
+  $('#eq-tipo').value = rows[0]?.tipo || 'trabalho';
+  eqLojas = rows.filter((r) => r.tipo === 'trabalho').map((r) => r.loja);
+  $('#eq-loja').value = ''; $('#eq-msg').innerHTML = '';
+  $('#eq-del').classList.toggle('hide', !rows.length);
+  aplicarTipoEq(); renderEqLojas(); $('#dlg-eq').classList.remove('hide');
+}
+function aplicarTipoEq() { $('#eq-lojas-bloco').classList.toggle('hide', $('#eq-tipo').value !== 'trabalho'); }
+function renderEqLojas() {
+  $('#eq-lojas').innerHTML = eqLojas.map((l, i) => `<span class="chip ${classeLoja(l)}">${esc(l)}<button type="button" data-eq-rm="${i}" aria-label="Remover">×</button></span>`).join('') || '<span class="hint">Nenhuma loja ainda.</span>';
+}
+function addEqLoja() {
+  const v = $('#eq-loja').value; if (!v.trim()) return;
+  const c = clientes.find((x) => x.ativo && normN(x.nome) === normN(v));
+  if (!c) { msg($('#eq-msg'), 'erro', 'Cliente não encontrado na lista. Escolha um da lista ao digitar.'); return; }
+  if (!eqLojas.includes(c.nome)) eqLojas.push(c.nome);
+  $('#eq-loja').value = ''; $('#eq-msg').innerHTML = ''; renderEqLojas();
+}
+function datasEq(d1, d2) { const out = []; for (let d = d1; d <= d2; d = addDias(d, 1)) out.push(d); return out; }
+async function salvarEq(e, limpar = false) {
+  if (e) e.preventDefault();
+  const d1 = $('#eq-data').value, d2 = $('#eq-ate').value || d1, tipo = $('#eq-tipo').value, uid = eqAlvo?.uid;
+  const erros = [];
+  if (!d1) erros.push('Informe a data.');
+  else if (d2 < d1) erros.push('A data final não pode ser antes da inicial.');
+  else if (datasEq(d1, d2).length > 62) erros.push('Período muito grande (máximo 62 dias).');
+  if (!limpar && tipo === 'trabalho' && !eqLojas.length) erros.push('Adicione pelo menos uma loja, ou escolha Folga, Férias ou Afastamento.');
+  if (erros.length) { msg($('#eq-msg'), 'erro', erros); return; }
+  const btn = $('#eq-ok'); btn.disabled = true;
+  const dias = datasEq(d1, d2);
+  let er = (await sb.from('escala_equipe').delete().eq('user_id', uid).gte('data', d1).lte('data', d2)).error;
+  if (!er && !limpar) {
+    const novas = dias.flatMap((d) => tipo === 'trabalho' ? eqLojas.map((loja) => ({ user_id: uid, data: d, tipo, loja })) : [{ user_id: uid, data: d, tipo, loja: null }]);
+    er = (await sb.from('escala_equipe').insert(novas)).error;
+  }
+  btn.disabled = false;
+  if (er) { msg($('#eq-msg'), 'erro', 'Não salvou: ' + er.message); await carregar(); return; }
+  $('#dlg-eq').classList.add('hide');
+  await carregar();
+}
+async function copiarSemanaEq() {
+  const ant = Array.from({ length: 7 }, (_, i) => addDias(eqSemana, i - 7)), atu = Array.from({ length: 7 }, (_, i) => addDias(eqSemana, i));
+  const novas = [];
+  for (const p of pessoas.filter((x) => x.ativo && x.role === 'colaborador')) {
+    atu.forEach((d, i) => {
+      if (equipe.some((r) => r.user_id === p.id && r.data === d)) return;
+      for (const r of equipe.filter((x) => x.user_id === p.id && x.data === ant[i])) novas.push({ user_id: p.id, data: d, tipo: r.tipo, loja: r.loja });
+    });
+  }
+  if (!novas.length) { msg($('#q-aviso'), 'aviso', 'Nada para copiar: a semana anterior está vazia ou esta semana já está preenchida.'); return; }
+  if (!window.confirm(`Copiar ${novas.length} lançamento(s) da semana anterior para os dias vazios desta semana?`)) return;
+  const { error } = await sb.from('escala_equipe').insert(novas);
+  if (error) { msg($('#q-aviso'), 'erro', 'Não copiou: ' + error.message); return; }
+  await carregar();
+}
+const mudaMesEq = (d) => { const [a, m] = eqMes.split('-').map(Number); eqMes = fmtIso(new Date(a, m - 1 + d, 1)).slice(0, 7); renderEquipe(); };
+
 // ---------- ranking (diretoria e administrador) ----------
 let rankLinhas = [];
 const CRIT_PESO = { Alto: 3, Médio: 2, Baixo: 1 };
@@ -587,11 +753,16 @@ function rankFiltro() {
 }
 function calcRank() {
   const g = new Map();
+  const vistas = new Set();
   for (const l of rankFiltro()) {
     const k = normN(l.loja); let a = g.get(k);
     if (!a) { a = { loja: l.loja, cidade: l.cidade || '', vis: 0, prob: 0, custo: 0, mot: new Map(), ult: '', crit: '', obs: '', critData: '' }; g.set(k, a); }
-    a.vis++; a.custo += Number(l.total) || 0; if (PROBLEMA.includes(l.motivo)) a.prob++;
-    a.mot.set(l.motivo, (a.mot.get(l.motivo) || 0) + 1);
+    a.custo += Number(l.total) || 0; // o custo soma todos que foram; a visita conta uma vez (loja + dia)
+    if (!vistas.has(chaveVisita(l))) {
+      vistas.add(chaveVisita(l));
+      a.vis++; if (PROBLEMA.includes(l.motivo)) a.prob++;
+      a.mot.set(l.motivo, (a.mot.get(l.motivo) || 0) + 1);
+    }
     if (l.data > a.ult) { a.ult = l.data; if (l.cidade) a.cidade = l.cidade; }
     if (l.criticidade && l.data >= a.critData) { a.critData = l.data; a.crit = l.criticidade; a.obs = l.obs || ''; }
   }
@@ -606,8 +777,9 @@ function renderRank() {
   const fl = rankFiltro();
   const nomeM = (c) => (motivos.find((m) => m.codigo === c)?.nome || c);
   const cls = { Alto: 'd', Médio: 'w', Baixo: 's' };
-  const tv = fl.length, tp = fl.filter((l) => PROBLEMA.includes(l.motivo)).length, tc = fl.reduce((s, l) => s + (Number(l.total) || 0), 0);
-  const meses = new Map(); for (const l of fl) meses.set(l.data.slice(0, 7), (meses.get(l.data.slice(0, 7)) || 0) + 1);
+  const flu = [...new Map(fl.map((l) => [chaveVisita(l), l])).values()]; // uma linha por visita (loja + dia)
+  const tv = flu.length, tp = flu.filter((l) => PROBLEMA.includes(l.motivo)).length, tc = fl.reduce((s, l) => s + (Number(l.total) || 0), 0);
+  const meses = new Map(); for (const l of flu) meses.set(l.data.slice(0, 7), (meses.get(l.data.slice(0, 7)) || 0) + 1);
   const altos = rankLinhas.filter((a) => a.crit === 'Alto').length;
   const kpi = (c, l, v, d) => `<div class="rkpi ${c}"><div class="kl">${l}</div><div class="kv">${v}</div><div class="kd">${d}</div></div>`;
   $('#k-kpis').innerHTML = kpi('g', 'Visitas realizadas', tv, `em ${rankLinhas.length} loja${rankLinhas.length === 1 ? '' : 's'} / clientes`)
@@ -621,7 +793,7 @@ function renderRank() {
       <td><div class="bw"><div class="rbar"><i style="width:${Math.round((a.vis / maxV) * 100)}%"></i></div><b>${a.vis}</b></div></td>
       <td class="n ${a.prob ? '' : 'mut'}">${a.prob}</td><td><span class="chip i">${esc(a.motTop)}</span> ${esc(MOT_CURTO[a.motTop] || nomeM(a.motTop))}</td><td>${fmtData(a.ult)}</td>
       <td class="n">${brl(a.vis ? a.custo / a.vis : 0)}</td><td>${a.crit ? `<span class="chip ${cls[a.crit]}">${esc(a.crit)}</span>` : '<span class="mut">—</span>'}</td><td class="obsr">${esc(a.obs)}</td></tr>`).join('') || '<tr><td colspan="9" class="hint">Nenhuma visita no período.</td></tr>');
-  const pm = new Map(); for (const l of fl) pm.set(l.motivo, (pm.get(l.motivo) || 0) + 1);
+  const pm = new Map(); for (const l of flu) pm.set(l.motivo, (pm.get(l.motivo) || 0) + 1);
   const ordm = [...pm.entries()].sort((x, y) => y[1] - x[1]); const mx = ordm[0]?.[1] || 1;
   $('#k-motivos').innerHTML = ordm.map(([m, c]) => `<div class="hb"><span class="hl"><b>${esc(m)}</b> ${esc(nomeM(m))}</span><div class="ht"><i class="${PROBLEMA.includes(m) ? 'pr' : ''}" style="width:${Math.round((c / mx) * 100)}%"></i></div><span class="hv">${c}</span></div>`).join('') || '<p class="hint">Sem dados.</p>';
   $('#k-prob-aviso').textContent = `Em vermelho: motivos de problema (M1, M2, M3) — ${tp} visita${tp === 1 ? '' : 's'}.`;
@@ -647,7 +819,7 @@ function filtrados() {
 function renderTodos() {
   if (!isStaff()) return;
   const f = filtrados();
-  $('#t-vis').textContent = f.length;
+  $('#t-vis').textContent = nVisitas(f);
   $('#t-km').textContent = milhar(f.reduce((s, l) => s + l.km, 0));
   $('#t-tot').textContent = brl(f.reduce((s, l) => s + Number(l.total), 0));
   const por = new Map();
@@ -658,13 +830,13 @@ function renderTodos() {
   $('#t-resumo').innerHTML = '<tr><th>Pessoa</th><th class="n">Visitas</th><th class="n">KM</th><th class="n">Total</th></tr>' +
     ([...por.entries()].map(([id, a]) => `<tr><td>${esc(nomeDe(id))}</td><td class="n">${a.v}</td><td class="n">${milhar(a.km)}</td><td class="n">${brl(a.t)}</td></tr>`).join('') || '<tr><td colspan="4" class="hint">Sem lançamentos no filtro.</td></tr>');
   $('#t-tabela').innerHTML = '<tr><th>Data</th><th>Pessoa</th><th>Loja</th><th>Motivo</th><th class="n">KM</th><th class="n">Acomp.</th><th class="n">Total</th><th>Fotos</th></tr>' +
-    f.map((l) => `<tr><td>${fmtData(l.data)}</td><td>${esc(nomeDe(l.user_id))}</td><td>${esc(l.loja)}</td><td><span class="tag">${esc(l.motivo)}</span></td><td class="n">${aberta(l) ? 'em andamento' : l.km ? milhar(l.km) : '—'}</td><td class="n">${brl(Number(l.ac_alim) + Number(l.ac_hosp) + Number(l.ac_outros))}</td><td class="n">${brl(l.total)}</td><td>${fotosVisita(l).length ? `<button type="button" class="linkbtn" data-ft="v:${l.id}">Ver</button>` : '—'}</td></tr>`).join('');
+    f.map((l) => `<tr><td>${fmtData(l.data)}</td><td>${esc(nomeDe(l.user_id))}</td><td>${esc(l.loja)}${l.origem_id || l.ac_pendente ? `<div class="sub">${l.ac_pendente ? '<span class="badge at">acomp. pendente</span>' : 'acompanhante'}${l.origem_id && podeLancarOutros() ? ` <button type="button" class="linkbtn" data-ed="${l.id}">${l.ac_pendente ? 'Lançar' : 'Editar'}</button>` : ''}</div>` : ''}</td><td><span class="tag">${esc(l.motivo)}</span></td><td class="n">${aberta(l) ? 'em andamento' : l.km ? milhar(l.km) : '—'}</td><td class="n">${brl(Number(l.ac_alim) + Number(l.ac_hosp) + Number(l.ac_outros))}</td><td class="n">${brl(l.total)}</td><td>${fotosVisita(l).length ? `<button type="button" class="linkbtn" data-ft="v:${l.id}">Ver</button>` : '—'}</td></tr>`).join('');
 }
 function baixarCsv() {
-  const cab = ['Data', 'Pessoa', 'Cidade', 'Loja', 'Motivo', 'Acompanhante', 'Veiculo', 'KM saida', 'KM chegada', 'KM', 'Combustivel', 'Pedagio', 'Forma do pedagio', 'Carro de aplicativo', 'Onibus', 'Alimentacao', 'Hospedagem', 'Outros', 'Acomp alimentacao', 'Acomp hospedagem', 'Acomp outros', 'Total', 'Obs'];
+  const cab = ['Data', 'Pessoa', 'Cidade', 'Loja', 'Motivo', 'Acompanhante', 'Veiculo', 'KM saida', 'KM chegada', 'KM', 'Combustivel', 'Pedagio', 'Forma do pedagio', 'Carro de aplicativo', 'Onibus', 'Alimentacao', 'Hospedagem', 'Outros', 'Acomp alimentacao', 'Acomp hospedagem', 'Acomp outros', 'Total', 'Obs', 'Linha de acompanhante', 'Gastos pendentes'];
   const cel = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
   const dec = (n) => String(Number(n || 0).toFixed(2)).replace('.', ',');
-  const linhasCsv = filtrados().map((l) => [fmtData(l.data), nomeDe(l.user_id), l.cidade, l.loja, l.motivo, l.acompanhante, l.veiculo, l.km_saida, l.km_chegada, l.km, dec(l.comb), dec(l.ped), l.ped_forma === 'semparar' ? 'Sem Parar' : l.ped_forma === 'dinheiro' ? 'Dinheiro/cartão' : '', dec(l.app), dec(l.onibus), dec(l.alim), dec(l.hosp), dec(l.outros), dec(l.ac_alim), dec(l.ac_hosp), dec(l.ac_outros), dec(l.total), l.obs].map(cel).join(';'));
+  const linhasCsv = filtrados().map((l) => [fmtData(l.data), nomeDe(l.user_id), l.cidade, l.loja, l.motivo, l.acompanhante, l.veiculo, l.km_saida, l.km_chegada, l.km, dec(l.comb), dec(l.ped), l.ped_forma === 'semparar' ? 'Sem Parar' : l.ped_forma === 'dinheiro' ? 'Dinheiro/cartão' : '', dec(l.app), dec(l.onibus), dec(l.alim), dec(l.hosp), dec(l.outros), dec(l.ac_alim), dec(l.ac_hosp), dec(l.ac_outros), dec(l.total), l.obs, l.origem_id ? 'sim' : '', l.ac_pendente ? 'sim' : ''].map(cel).join(';'));
   const blob = new Blob(['﻿' + [cab.map(cel).join(';'), ...linhasCsv].join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = `visitas_${hoje()}.csv`; a.click();
@@ -948,7 +1120,7 @@ function renderRel() {
 
   const kp = isManut ? [['Serviços', ms.length], ['Total de manutenção', brl(totM)], ['Média por serviço', brl(ms.length ? totM / ms.length : 0)]]
     : isCusto ? [['Lançamentos', vs.length], ['Total — ' + catNome, brl(totV)], ['Média por lançamento', brl(vs.length ? totV / vs.length : 0)], ['% do custo das visitas', totGeral ? Math.round((totV / totGeral) * 100) + '%' : '—'], ['KM dessas visitas', milhar(kmT)]]
-    : [['Visitas', vs.length], ['KM rodados', milhar(kmT)], ['Custo das visitas', brl(totV)], ['Manutenção', brl(totM)], ['Custo por visita', brl(vs.length ? totV / vs.length : 0)], ['Custo por KM', kmT ? brl(totV / kmT) : '—']];
+    : [['Visitas', nVisitas(vs)], ['KM rodados', milhar(kmT)], ['Custo das visitas', brl(totV)], ['Manutenção', brl(totM)], ['Custo por visita', brl(vs.length ? totV / nVisitas(vs) : 0)], ['Custo por KM', kmT ? brl(totV / kmT) : '—']];
   $('#r-kpis').innerHTML = kp.map(([t, v]) => `<div class="kpi"><span>${t}</span><b>${v}</b></div>`).join('');
 
   const dias = de && ate ? Math.round((new Date(ate) - new Date(de)) / 864e5) + 1 : 999;
