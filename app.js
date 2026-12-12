@@ -36,7 +36,7 @@ const FOTOS = [['saida', '#f-foto-saida', '#st-foto-saida', 'foto_km_saida'], ['
 let sb, user = null, perfil = null;
 let linhas = [], pessoas = [], motivos = [], veiculos = [], manuts = [], status = [], clientes = [], escala = [], escErro = false;
 let escMes = '', escPessoa = '', escRegiao = '', escEditId = null;
-let colegas = [], equipe = [], eqErro = false, escModo = 'equipe', eqSemana = '', eqMes = '', eqAlvo = null, eqLojas = [];
+let colegas = [], equipe = [], eqErro = false, escModo = 'equipe', eqSemana = '', eqMes = '', eqVista = 'tabela', eqPessoa = '', eqEditId = null;
 let acSel = new Set(), acFixos = new Set(), acLegado = null, modoAcomp = false;
 const REGIOES = ['São José do Rio Preto-SP', 'Ribeirão Preto-SP', 'Três Lagoas-MS', 'Araçatuba-SP', 'Araraquara-SP', 'Santa Fé do Sul-SP', 'Catanduva-SP', 'Bauru-SP', 'Lins-SP', 'Marilia-SP', 'Frutal-MG', 'Londrina-PR', 'Barretos-SP'];
 const DIAS = ['Domingo', 'Segunda - Feira', 'Terça - Feira', 'Quarta - Feira', 'Quinta - Feira', 'Sexta - Feira', 'Sábado'];
@@ -175,7 +175,7 @@ function ligarEventos() {
     const { data } = await sb.rpc('ultimo_km', { p_veiculo: v });
     if (data) $('#mf-km').value = data;
   });
-  $('#mf-foto').addEventListener('change', () => { $('#st-mf-foto').textContent = $('#mf-foto').files[0] ? 'Foto selecionada ✓' : (mFotoAtual ? 'Foto já enviada ✓ (escolha outra para trocar)' : ''); });
+  $('#mf-foto').addEventListener('change', () => { $('#st-mf-foto').textContent = $('#mf-foto').files[0] ? 'Anexo selecionado ✓' : (mFotoAtual ? 'Anexo já enviado ✓ (escolha outro para trocar)' : ''); });
 
   ['#t-de', '#t-ate', '#t-pessoa', '#t-busca'].forEach((s) => $(s).addEventListener('input', renderTodos));
   ['#k-de', '#k-ate', '#k-busca', '#k-ord'].forEach((s) => $(s).addEventListener('input', renderRank));
@@ -187,13 +187,21 @@ function ligarEventos() {
   $('#q-mprox').addEventListener('click', () => mudaMesEq(1));
   $('#q-copiar').addEventListener('click', copiarSemanaEq);
   $('#q-print').addEventListener('click', () => window.print());
-  $('#q-tabela').addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (!b || !isStaff()) return; const [uid, d] = b.dataset.q.split('|'); abrirEq(uid, d); });
-  $('#eq-form').addEventListener('submit', (e) => salvarEq(e, false));
+  $('#q-vista').addEventListener('click', (e) => { const b = e.target.closest('[data-vista]'); if (b) { eqVista = b.dataset.vista; renderEquipe(); } });
+  $('#q-pessoa').addEventListener('input', (e) => { eqPessoa = e.target.value; renderEquipe(); });
+  $('#q-tab').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b || !isStaff()) return;
+    if (b.dataset.eqAdd) abrirEq(null, b.dataset.eqAdd);
+    else if (b.dataset.eqEd) abrirEq(equipe.find((r) => r.id === b.dataset.eqEd), null);
+  });
+  $('#q-tabela').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-q]'); if (!b || !isStaff()) return;
+    const [uid, d] = b.dataset.q.split('|'); eqPessoa = uid; eqMes = d.slice(0, 7); eqVista = 'tabela'; renderEquipe();
+    document.querySelector(`#q-tab tr[data-dia="${d}"]`)?.scrollIntoView({ block: 'center' });
+  });
+  $('#eq-form').addEventListener('submit', salvarEq);
   $('#eq-tipo').addEventListener('input', aplicarTipoEq);
-  $('#eq-add').addEventListener('click', addEqLoja);
-  $('#eq-loja').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addEqLoja(); } });
-  $('#eq-lojas').addEventListener('click', (e) => { const b = e.target.closest('[data-eq-rm]'); if (b) { eqLojas.splice(Number(b.dataset.eqRm), 1); renderEqLojas(); } });
-  $('#eq-del').addEventListener('click', () => salvarEq(null, true));
+  $('#eq-del').addEventListener('click', excluirEq);
   $('#eq-cancelar').addEventListener('click', () => $('#dlg-eq').classList.add('hide'));
   $('#f-acomp-livre').addEventListener('input', atualizarAcLivre);
   ['#f-ac-alim', '#f-ac-hosp', '#f-ac-outros'].forEach((s) => $(s).addEventListener('input', atualizarAcLivre));
@@ -271,10 +279,16 @@ async function comprimir(file) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('Falha ao processar a foto'))), 'image/jpeg', 0.72));
 }
-async function enviarFoto(file) {
-  const blob = await comprimir(file);
-  const path = `${user.id}/${crypto.randomUUID()}.jpg`;
-  const { error } = await sb.storage.from('fotos').upload(path, blob, { contentType: 'image/jpeg' });
+const ehPdf = (f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name || '');
+async function enviarFoto(file, aceitaPdf = false) {
+  let blob, ext = 'jpg', tipo = 'image/jpeg';
+  if (ehPdf(file)) {
+    if (!aceitaPdf) throw new Error('Este campo aceita só foto.');
+    if (file.size > 10 * 1024 * 1024) throw new Error('PDF muito grande (máximo 10 MB).');
+    blob = file; ext = 'pdf'; tipo = 'application/pdf';
+  } else blob = await comprimir(file);
+  const path = `${user.id}/${crypto.randomUUID()}.${ext}`;
+  const { error } = await sb.storage.from('fotos').upload(path, blob, { contentType: tipo });
   if (error) throw error;
   return path;
 }
@@ -285,7 +299,7 @@ async function mostrarFotos(lista) {
   $('#lightbox').classList.remove('hide');
   const { data, error } = await sb.storage.from('fotos').createSignedUrls(lista.map((x) => x.path), 600);
   if (error) { $('#lb-corpo').innerHTML = `<div class="cap">Não foi possível abrir: ${esc(error.message)}</div>`; return; }
-  $('#lb-corpo').innerHTML = data.map((d, i) => `<div class="cap">${esc(lista[i].rotulo)}</div>` + (d.signedUrl ? `<img src="${esc(d.signedUrl)}" alt="${esc(lista[i].rotulo)}">` : '<div class="cap">Foto indisponível</div>')).join('');
+  $('#lb-corpo').innerHTML = data.map((d, i) => `<div class="cap">${esc(lista[i].rotulo)}</div>` + (d.signedUrl ? (/\.pdf$/i.test(lista[i].path) ? `<a class="btn pdf-abrir" href="${esc(d.signedUrl)}" target="_blank" rel="noopener">Abrir PDF</a>` : `<img src="${esc(d.signedUrl)}" alt="${esc(lista[i].rotulo)}">`) : '<div class="cap">Arquivo indisponível</div>')).join('');
 }
 const fotosVisita = (l) => [{ rotulo: 'Hodômetro — saída', path: l.foto_km_saida }, { rotulo: 'Hodômetro — chegada', path: l.foto_km_chegada }, { rotulo: 'Nota / comprovante', path: l.foto_nota }, ...Object.keys(CUSTOS).map((k) => ({ rotulo: 'Comprovante — ' + CUSTOS[k], path: l['foto_' + k] }))].filter((x) => x.path);
 
@@ -305,7 +319,7 @@ function atualizarHintsFotos() {
     const tem = num($(sel).value) > 0;
     const sf = k === 'ped' && pedSemParar();
     $('#ff-' + k).classList.toggle('hide', !tem || sf);
-    $('#sf-' + k).textContent = !tem ? '' : sf ? 'Sem Parar: não precisa de foto (a diretoria confere na fatura)' : ($('#ff-' + k).files[0] ? 'Foto selecionada ✓' : (editFotos.custo[k] ? 'Foto já enviada ✓ (escolha outra para trocar)' : (SEM_FOTO.includes(k) ? 'Foto opcional' : 'Foto do comprovante obrigatória')));
+    $('#sf-' + k).textContent = !tem ? '' : sf ? 'Sem Parar: não precisa de foto (a diretoria confere na fatura)' : ($('#ff-' + k).files[0] ? ($('#ff-' + k).files[0].name ? 'Anexo: ' + $('#ff-' + k).files[0].name + ' ✓' : 'Anexo selecionado ✓') : (editFotos.custo[k] ? 'Anexo já enviado ✓ (escolha outro para trocar)' : (SEM_FOTO.includes(k) ? 'Anexo opcional (foto ou PDF)' : 'Comprovante obrigatório (foto ou PDF)')));
   }
   $('#f-ped-forma').classList.toggle('hide', !(num($('#f-ped').value) > 0));
   $('#onibus-hint').textContent = num($('#f-onibus').value) > 0 ? 'A passagem é o comprovante. O pedágio do ônibus já está no valor dela: não lance pedágio separado.' : '';
@@ -425,7 +439,7 @@ function checar(p, parcial = false) {
     } else if (total > 0) avisos.push('Há custo lançado sem KM.');
   }
   if (!modoAcomp && !p.acomp_externo && ['#f-ac-alim', '#f-ac-hosp', '#f-ac-outros'].some((s) => num($(s).value) > 0)) erros.push('Há gasto de acompanhante, mas o nome dele está vazio.');
-  for (const k of Object.keys(ids)) if (!semFoto(k) && p[k] > 0 && !$('#ff-' + k).files[0] && !editFotos.custo[k]) erros.push(`${CUSTOS[k]}: tire a foto do comprovante.`);
+  for (const k of Object.keys(ids)) if (!semFoto(k) && p[k] > 0 && !$('#ff-' + k).files[0] && !editFotos.custo[k]) erros.push(`${CUSTOS[k]}: anexe a foto ou o PDF do comprovante.`);
   return { erros, avisos };
 }
 
@@ -448,7 +462,7 @@ async function salvar(e, parcial = false) {
     const fotos = { foto_km_saida: terc ? null : editFotos.saida, foto_km_chegada: terc ? null : editFotos.chegada, foto_nota: editFotos.nota };
     for (const k of Object.keys(ids)) {
       const f = $('#ff-' + k).files[0];
-      fotos['foto_' + k] = p[k] > 0 && !(k === 'ped' && pedSemParar()) ? (f ? await enviarFoto(f) : editFotos.custo[k] || null) : null;
+      fotos['foto_' + k] = p[k] > 0 && !(k === 'ped' && pedSemParar()) ? (f ? await enviarFoto(f, true) : editFotos.custo[k] || null) : null;
     }
     for (const [k, inp, , col] of FOTOS) {
       const f = $(inp).files[0];
@@ -646,101 +660,152 @@ async function excluirEsc() {
   await carregar();
 }
 
-// ---------- aba Visitas > Equipe: escala dos colaboradores (loja por dia, sem horário) ----------
+// ---------- aba Visitas > Equipe: escala dos colaboradores (mesmo formato da escala do Eliezer) ----------
 const TIPO_EQ = { folga: ['Folga', 'fol'], ferias: ['Férias', 'fer'], afastamento: ['Afastamento', 'afa'] };
 const chipsEq = (rows) => rows.map((r) => r.tipo === 'trabalho' ? `<span class="chip ${classeLoja(r.loja || '')}">${esc(r.loja)}</span>` : `<span class="chip ${TIPO_EQ[r.tipo][1]}">${TIPO_EQ[r.tipo][0]}</span>`).join('');
+const eqPessoas = () => pessoas.filter((p) => p.ativo && p.role === 'colaborador');
 function renderEquipe() {
   if (!perfil) return;
   const staff = isStaff();
-  if (!staff) escModo = 'equipe';
+  if (!staff) { escModo = 'equipe'; eqVista = 'tabela'; }
   $('#esc-modo').classList.toggle('hide', !staff);
   document.querySelectorAll('#esc-modo button').forEach((b) => b.classList.toggle('on', b.dataset.modo === escModo));
   $('#esc-equipe').classList.toggle('hide', escModo !== 'equipe');
   $('#esc-viagens').classList.toggle('hide', escModo !== 'viagens');
-  $('#q-staff').classList.toggle('hide', !staff);
-  $('#q-colab').classList.toggle('hide', staff);
-  msg($('#q-aviso'), 'aviso', eqErro ? 'A escala da equipe ainda não está liberada no banco (falta rodar o SQL da etapa 14). Avise o David.' : '');
-  const hj = hoje();
+  $('#q-vista').classList.toggle('hide', !staff);
+  document.querySelectorAll('#q-vista button').forEach((b) => b.classList.toggle('on', b.dataset.vista === eqVista));
+  const lista = eqPessoas();
   if (staff) {
-    const dias = Array.from({ length: 7 }, (_, i) => addDias(eqSemana, i));
-    $('#q-sem').textContent = `${fmtData(dias[0]).slice(0, 5)} a ${fmtData(dias[6])}`;
-    const lista = pessoas.filter((p) => p.ativo && p.role === 'colaborador');
-    let h = '<tr><th></th>' + dias.map((d, i) => `<th class="${d === hj ? 'hoje' : ''}">${DIA_CURTO[i]}<small>${fmtData(d).slice(0, 5)}</small></th>`).join('') + '</tr>';
-    for (const p of lista) {
-      h += `<tr><td class="nm">${esc(p.nome)}</td>` + dias.map((d) => {
-        const rows = equipe.filter((r) => r.user_id === p.id && r.data === d);
-        return `<td class="${d === hj ? 'hoje' : ''}"><button type="button" class="qc${rows.length ? ' has' : ''}" data-q="${p.id}|${d}">${rows.length ? chipsEq(rows) : '+'}</button></td>`;
-      }).join('') + '</tr>';
-    }
-    if (!lista.length) h += '<tr><td colspan="8" class="hint">Nenhum colaborador ativo cadastrado.</td></tr>';
-    h += '<tr><td></td>' + dias.map((d) => `<td class="cnt">${new Set(equipe.filter((r) => r.data === d && r.tipo === 'trabalho').map((r) => r.user_id)).size} na loja</td>`).join('') + '</tr>';
-    $('#q-tabela').innerHTML = h;
-    $('#q-leg').textContent = 'Toque em um dia para editar (várias lojas por dia). Cada colaborador vê só a escala dele.';
-  } else {
-    const [ano, mes] = eqMes.split('-').map(Number);
-    $('#q-mes').textContent = `${MESES[mes - 1]} ${ano}`;
-    const ult = new Date(ano, mes, 0).getDate(), off = (new Date(ano, mes - 1, 1).getDay() + 6) % 7;
-    const cel = Array(off).fill(null).concat(Array.from({ length: ult }, (_, i) => `${ano}-${String(mes).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`));
-    while (cel.length % 7) cel.push(null);
-    let h = '<tr>' + DIA_CURTO.map((d) => `<th>${d}</th>`).join('') + '</tr>';
-    for (let i = 0; i < cel.length; i += 7) {
-      h += '<tr>' + cel.slice(i, i + 7).map((d) => d ? `<td class="qd ${d === hj ? 'hoje' : ''}"><div class="dn">${Number(d.slice(8))}</div>${chipsEq(equipe.filter((r) => r.user_id === user.id && r.data === d))}</td>` : '<td class="qd vz"></td>').join('') + '</tr>';
-    }
-    $('#q-tabela').innerHTML = h;
-    $('#q-leg').textContent = 'A escala é montada pelo Eliezer, pela Diretoria e pelo administrador. Você só visualiza.';
+    if (!lista.some((p) => p.id === eqPessoa)) eqPessoa = lista[0]?.id || '';
+    $('#q-pessoa').innerHTML = lista.map((p) => `<option value="${p.id}">${esc(p.nome)}</option>`).join('');
+    $('#q-pessoa').value = eqPessoa;
+  } else eqPessoa = perfil.id;
+  const grade = staff && eqVista === 'semana';
+  $('#q-pessoa-box').classList.toggle('hide', !staff || grade);
+  $('#q-nav-mes').classList.toggle('hide', grade); $('#q-nav-sem').classList.toggle('hide', !grade);
+  $('#q-card-tab').classList.toggle('hide', grade); $('#q-card-grade').classList.toggle('hide', !grade);
+  msg($('#q-aviso'), 'aviso', eqErro ? 'A escala da equipe ainda não está liberada no banco (falta rodar o SQL das etapas 14 e 16). Avise o David.' : '');
+  if (grade) renderEqGrade(lista); else renderEqTabela();
+}
+function renderEqGrade(lista) {
+  const hj = hoje(), dias = Array.from({ length: 7 }, (_, i) => addDias(eqSemana, i));
+  $('#q-sem').textContent = `${fmtData(dias[0]).slice(0, 5)} a ${fmtData(dias[6])}`;
+  $('#q-resumo').textContent = '';
+  let h = '<tr><th></th>' + dias.map((d, i) => `<th class="${d === hj ? 'hoje' : ''}">${DIA_CURTO[i]}<small>${fmtData(d).slice(0, 5)}</small></th>`).join('') + '</tr>';
+  for (const p of lista) {
+    h += `<tr><td class="nm">${esc(p.nome)}</td>` + dias.map((d) => {
+      const rows = equipe.filter((r) => r.user_id === p.id && r.data === d);
+      return `<td class="${d === hj ? 'hoje' : ''}"><button type="button" class="qc${rows.length ? ' has' : ''}" data-q="${p.id}|${d}">${rows.length ? chipsEq(rows) : '+'}</button></td>`;
+    }).join('') + '</tr>';
   }
+  if (!lista.length) h += '<tr><td colspan="8" class="hint">Nenhum colaborador ativo cadastrado.</td></tr>';
+  h += '<tr><td></td>' + dias.map((d) => `<td class="cnt">${new Set(equipe.filter((r) => r.data === d && r.tipo === 'trabalho').map((r) => r.user_id)).size} na loja</td>`).join('') + '</tr>';
+  $('#q-tabela').innerHTML = h;
 }
-function abrirEq(uid, d) {
-  eqAlvo = { uid };
-  const rows = equipe.filter((r) => r.user_id === uid && r.data === d);
-  $('#eq-quem').textContent = nomeDe(uid);
-  $('#eq-data').value = d; $('#eq-ate').value = '';
-  $('#eq-tipo').value = rows[0]?.tipo || 'trabalho';
-  eqLojas = rows.filter((r) => r.tipo === 'trabalho').map((r) => r.loja);
-  $('#eq-loja').value = ''; $('#eq-msg').innerHTML = '';
-  $('#eq-del').classList.toggle('hide', !rows.length);
-  aplicarTipoEq(); renderEqLojas(); $('#dlg-eq').classList.remove('hide');
+function renderEqTabela() {
+  const [ano, mes] = eqMes.split('-').map(Number);
+  $('#q-mes-lbl').textContent = `${MESES[mes - 1]} ${ano}`;
+  const dias = new Date(ano, mes, 0).getDate(), edita = isStaff(), hj = hoje();
+  let plan = 0, folgas = 0, outros = 0;
+  let html = '<tr><th>Data</th><th>Dia da semana</th><th>Região</th><th>Cidade</th><th>Loja / Cliente</th><th>Motivo</th><th>Acompanhante</th><th>Observações</th><th class="noprint2"></th></tr>';
+  for (let d = 1; d <= dias; d++) {
+    const dia = `${ano}-${String(mes).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const rows = equipe.filter((r) => r.user_id === eqPessoa && r.data === dia).sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''));
+    const cls = (extra) => [extra, dia === hj ? 'hoje' : ''].filter(Boolean).join(' ');
+    if (!rows.length) {
+      const dom = dowDe(dia) === 0; if (dom) folgas++;
+      html += `<tr data-dia="${dia}" class="${cls(dom ? 'folga' : '')}"><td class="dt">${fmtData(dia)}</td><td><span class="chip dia">${esc(rotuloDia(dia, dom))}</span></td><td colspan="6" class="hint">${dom || !edita ? '' : 'A definir'}</td><td class="noprint2">${edita ? `<span class="acts2"><button type="button" data-eq-add="${dia}">Planejar</button></span>` : ''}</td></tr>`;
+      continue;
+    }
+    rows.forEach((r, i) => {
+      const trab = r.tipo === 'trabalho'; if (trab) plan++; else if (r.tipo === 'folga') folgas++; else outros++;
+      const acts = edita ? `<button type="button" data-eq-ed="${r.id}">Editar</button>${i === rows.length - 1 && trab ? `<button type="button" data-eq-add="${dia}">+ outra</button>` : ''}` : '';
+      html += trab
+        ? `<tr data-dia="${dia}" class="${cls('')}"><td>${i ? '' : fmtData(dia)}</td><td>${i ? '' : `<span class="chip dia">${esc(rotuloDia(dia, false))}</span>`}</td><td>${esc(r.regiao || '')}</td><td>${esc(r.cidade || '')}</td><td><span class="chip ${classeLoja(r.loja || '')}">${esc(r.loja || '')}</span></td><td><span class="chip ${classeMotivo(r.motivo)}">${esc(r.motivo || '')}</span></td><td>${r.acompanhante ? 'SIM (' + esc(r.acompanhante) + ')' : 'NÃO'}</td><td class="obs">${esc(r.obs || '')}</td><td class="noprint2"><span class="acts2">${acts}</span></td></tr>`
+        : `<tr data-dia="${dia}" class="${cls(r.tipo === 'folga' ? 'folga' : r.tipo === 'ferias' ? 'fer' : 'afa')}"><td class="dt">${fmtData(dia)}</td><td><span class="chip ${r.tipo === 'folga' ? 'dia' : TIPO_EQ[r.tipo][1]}">${esc(r.tipo === 'folga' ? rotuloDia(dia, true) : TIPO_EQ[r.tipo][0])}</span></td><td colspan="6">${esc(r.obs || '')}</td><td class="noprint2"><span class="acts2">${acts}</span></td></tr>`;
+    });
+  }
+  $('#q-tab').innerHTML = html;
+  $('#q-resumo').textContent = `${plan} visita${plan === 1 ? '' : 's'} planejada${plan === 1 ? '' : 's'} · ${folgas} dia${folgas === 1 ? '' : 's'} de folga` + (outros ? ` · ${outros} de férias/afastamento` : '') + ' · ' + nomeDe(eqPessoa);
+  $('#q-leg').textContent = edita ? 'Planeje cada dia com "Planejar" e use "+ outra" para mais de uma loja no mesmo dia. Cada colaborador vê só a escala dele.' : 'A escala é montada pelo Eliezer, pela Diretoria e pelo administrador. Você só visualiza.';
+  $('#cidades-lista').innerHTML = [...new Set([...escala.map((r) => r.cidade), ...equipe.map((r) => r.cidade), ...linhas.map((l) => l.cidade)].filter(Boolean))].sort().map((c) => `<option value="${esc(c)}">`).join('');
 }
-function aplicarTipoEq() { $('#eq-lojas-bloco').classList.toggle('hide', $('#eq-tipo').value !== 'trabalho'); }
-function renderEqLojas() {
-  $('#eq-lojas').innerHTML = eqLojas.map((l, i) => `<span class="chip ${classeLoja(l)}">${esc(l)}<button type="button" data-eq-rm="${i}" aria-label="Remover">×</button></span>`).join('') || '<span class="hint">Nenhuma loja ainda.</span>';
+function abrirEq(r, dia) {
+  eqEditId = r?.id || null;
+  const reg = $('#eq-regiao'); reg.innerHTML = '<option value="">—</option>' + REGIOES.map((x) => `<option>${esc(x)}</option>`).join('');
+  $('#eq-motivo').innerHTML = '<option value="">Escolha…</option>' + motivos.filter((m) => m.ativo || m.codigo === r?.motivo).map((m) => `<option value="${esc(m.codigo)}">${esc(m.codigo)} — ${esc(m.nome)}</option>`).join('');
+  $('#eq-quem').textContent = nomeDe(eqPessoa);
+  $('#eq-data').value = r?.data || dia; $('#eq-ate').value = ''; $('#eq-ate-bloco').classList.toggle('hide', !!r);
+  $('#eq-tipo').value = r?.tipo || 'trabalho';
+  reg.value = r?.regiao || ''; $('#eq-cidade').value = r?.cidade || ''; $('#eq-loja').value = r?.loja || '';
+  $('#eq-motivo').value = r?.motivo || ''; $('#eq-acomp').value = r?.acompanhante || ''; $('#eq-obs').value = r?.obs || '';
+  $('#eq-titulo').textContent = r ? 'Editar dia' : 'Planejar visita';
+  $('#eq-del').classList.toggle('hide', !r); $('#eq-msg').innerHTML = '';
+  aplicarTipoEq(); $('#dlg-eq').classList.remove('hide');
 }
-function addEqLoja() {
-  const v = $('#eq-loja').value; if (!v.trim()) return;
-  const c = clientes.find((x) => x.ativo && normN(x.nome) === normN(v));
-  if (!c) { msg($('#eq-msg'), 'erro', 'Cliente não encontrado na lista. Escolha um da lista ao digitar.'); return; }
-  if (!eqLojas.includes(c.nome)) eqLojas.push(c.nome);
-  $('#eq-loja').value = ''; $('#eq-msg').innerHTML = ''; renderEqLojas();
-}
+function aplicarTipoEq() { $('#eq-campos').classList.toggle('hide', $('#eq-tipo').value !== 'trabalho'); }
 function datasEq(d1, d2) { const out = []; for (let d = d1; d <= d2; d = addDias(d, 1)) out.push(d); return out; }
-async function salvarEq(e, limpar = false) {
-  if (e) e.preventDefault();
-  const d1 = $('#eq-data').value, d2 = $('#eq-ate').value || d1, tipo = $('#eq-tipo').value, uid = eqAlvo?.uid;
+async function gravarEq(uid, dias, p) {
+  const ex = equipe.filter((r) => r.user_id === uid && dias.includes(r.data));
+  if (p.tipo !== 'trabalho') {
+    if (ex.some((r) => r.tipo === 'trabalho') && !window.confirm('Já há lojas planejadas nesses dias. Substituir?')) return 'cancelou';
+    const del = await sb.from('escala_equipe').delete().eq('user_id', uid).gte('data', dias[0]).lte('data', dias[dias.length - 1]);
+    if (del.error) return del.error;
+    return (await sb.from('escala_equipe').insert(dias.map((d) => ({ ...p, user_id: uid, data: d })))).error;
+  }
+  for (const r of ex.filter((x) => x.tipo !== 'trabalho')) { const del = await sb.from('escala_equipe').delete().eq('id', r.id); if (del.error) return del.error; }
+  const novas = dias.filter((d) => !ex.some((r) => r.data === d && r.tipo === 'trabalho' && normN(r.loja) === normN(p.loja))).map((d) => ({ ...p, user_id: uid, data: d }));
+  return novas.length ? (await sb.from('escala_equipe').insert(novas)).error : null;
+}
+async function salvarEq(e) {
+  e.preventDefault();
+  const out = $('#eq-msg'), tipo = $('#eq-tipo').value, d1 = $('#eq-data').value, d2 = (!eqEditId && $('#eq-ate').value) || d1, uid = eqPessoa;
+  const p = { tipo, regiao: null, cidade: null, loja: null, motivo: null, acompanhante: null, obs: $('#eq-obs').value.trim() || null };
   const erros = [];
   if (!d1) erros.push('Informe a data.');
   else if (d2 < d1) erros.push('A data final não pode ser antes da inicial.');
   else if (datasEq(d1, d2).length > 62) erros.push('Período muito grande (máximo 62 dias).');
-  if (!limpar && tipo === 'trabalho' && !eqLojas.length) erros.push('Adicione pelo menos uma loja, ou escolha Folga, Férias ou Afastamento.');
-  if (erros.length) { msg($('#eq-msg'), 'erro', erros); return; }
+  const old = eqEditId ? equipe.find((r) => r.id === eqEditId) : null;
+  if (tipo === 'trabalho') {
+    p.regiao = $('#eq-regiao').value || null; p.cidade = $('#eq-cidade').value.trim() || null;
+    const l = $('#eq-loja').value, ach = clientes.find((c) => normN(c.nome) === normN(l));
+    if (!l.trim()) erros.push('Escolha a loja / cliente.');
+    else if (ach && ach.ativo) p.loja = ach.nome;
+    else if (old?.loja && normN(old.loja) === normN(l)) p.loja = old.loja;
+    else erros.push('Cliente não encontrado na lista. Escolha um da lista ao digitar.');
+    p.motivo = $('#eq-motivo').value || null; if (!p.motivo) erros.push('Escolha o motivo.');
+    p.acompanhante = $('#eq-acomp').value.trim() || null;
+  }
+  if (erros.length) { msg(out, 'erro', erros); return; }
   const btn = $('#eq-ok'); btn.disabled = true;
-  const dias = datasEq(d1, d2);
-  let er = (await sb.from('escala_equipe').delete().eq('user_id', uid).gte('data', d1).lte('data', d2)).error;
-  if (!er && !limpar) {
-    const novas = dias.flatMap((d) => tipo === 'trabalho' ? eqLojas.map((loja) => ({ user_id: uid, data: d, tipo, loja })) : [{ user_id: uid, data: d, tipo, loja: null }]);
-    er = (await sb.from('escala_equipe').insert(novas)).error;
+  let er = null;
+  if (old && old.tipo === 'trabalho' && tipo === 'trabalho') {
+    const r = await sb.from('escala_equipe').update({ ...p, data: d1 }).eq('id', old.id).select();
+    er = r.error || (!r.data?.length ? new Error('Nada foi alterado (sem permissão?).') : null);
+  } else {
+    if (old) { er = (await sb.from('escala_equipe').delete().eq('id', old.id)).error; }
+    if (!er) er = await gravarEq(uid, datasEq(d1, d2), p);
   }
   btn.disabled = false;
-  if (er) { msg($('#eq-msg'), 'erro', 'Não salvou: ' + er.message); await carregar(); return; }
+  if (er === 'cancelou') { await carregar(); return; }
+  if (er) { msg(out, 'erro', 'Não salvou: ' + (er.message || er)); await carregar(); return; }
+  $('#dlg-eq').classList.add('hide');
+  await carregar();
+}
+async function excluirEq() {
+  if (!eqEditId || !window.confirm('Excluir este item da escala?')) return;
+  const { error } = await sb.from('escala_equipe').delete().eq('id', eqEditId);
+  if (error) { msg($('#eq-msg'), 'erro', 'Não excluiu: ' + error.message); return; }
   $('#dlg-eq').classList.add('hide');
   await carregar();
 }
 async function copiarSemanaEq() {
   const ant = Array.from({ length: 7 }, (_, i) => addDias(eqSemana, i - 7)), atu = Array.from({ length: 7 }, (_, i) => addDias(eqSemana, i));
   const novas = [];
-  for (const p of pessoas.filter((x) => x.ativo && x.role === 'colaborador')) {
+  for (const p of eqPessoas()) {
     atu.forEach((d, i) => {
       if (equipe.some((r) => r.user_id === p.id && r.data === d)) return;
-      for (const r of equipe.filter((x) => x.user_id === p.id && x.data === ant[i])) novas.push({ user_id: p.id, data: d, tipo: r.tipo, loja: r.loja });
+      for (const r of equipe.filter((x) => x.user_id === p.id && x.data === ant[i])) novas.push({ user_id: p.id, data: d, tipo: r.tipo, loja: r.loja, regiao: r.regiao, cidade: r.cidade, motivo: r.motivo, acompanhante: r.acompanhante, obs: r.obs });
     });
   }
   if (!novas.length) { msg($('#q-aviso'), 'aviso', 'Nada para copiar: a semana anterior está vazia ou esta semana já está preenchida.'); return; }
@@ -916,7 +981,7 @@ async function salvarManut(e) {
   try {
     let foto = mFotoAtual;
     const f = $('#mf-foto').files[0];
-    if (f) foto = await enviarFoto(f);
+    if (f) foto = await enviarFoto(f, true);
     const payload = { ...p, foto_nota: foto };
     const r = mEditId
       ? await sb.from('manutencoes').update(payload).eq('id', mEditId)

@@ -203,3 +203,7 @@ table.eq td.qd .dn{font-weight:700;color:var(--mut);margin-bottom:3px}
 table.eq td.qd.vz{border:0;background:transparent}
 table.eq td.qd .chip{display:block;margin-bottom:2px;font-size:11px;padding:2px 6px;border-radius:8px;white-space:normal;line-height:1.15}
 @media print{#esc-modo,#q-staff,#q-colab{display:none!important}table.eq{min-width:0;font-size:10px}.qc{border:0}}
+table.esc tr.fer td{background:#E7E3F5;color:#4B33A8}
+table.esc tr.afa td{background:#FDF0D3;color:#A06E00}
+table.esc tr.fer .chip.fer{background:#4B33A8;color:#fff}table.esc tr.afa .chip.afa{background:#A06E00;color:#fff}
+@media print{#q-vista,#q-pessoa-box,#q-nav-mes,#q-nav-sem{display:none!important}}
